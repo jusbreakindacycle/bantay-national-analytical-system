@@ -93,12 +93,17 @@ jobs:
           git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
           git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin "refs/heads/${branch}:refs/remotes/origin/${branch}"
           git checkout --detach "refs/remotes/origin/${branch}"
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Install the synthetic API for Playwright webServer
+        run: python -m pip install -e 'backend[dev]'
       - uses: actions/setup-node@v5
         with:
           node-version: "26"
       - name: Install exact declared frontend dependencies
         working-directory: apps/analyst-web
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
       - name: Dependency audit
         working-directory: apps/analyst-web
         run: npm audit --audit-level=high
@@ -159,7 +164,7 @@ jobs:
         run: python -m pip install ruff
       - name: Install frontend formatter
         working-directory: apps/analyst-web
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
       - name: Apply Ruff safe lint fixes and formatter
         working-directory: backend
         run: |

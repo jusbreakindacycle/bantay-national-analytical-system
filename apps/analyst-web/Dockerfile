@@ -1,13 +1,13 @@
 FROM node:26-alpine AS dependencies
 WORKDIR /app
-COPY package.json ./
-RUN npm install --no-audit --no-fund
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
 
 FROM node:26-alpine AS builder
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY --from=dependencies /app/node_modules ./node_modules
-COPY . . 
+COPY . .
 ARG NEXT_PUBLIC_BANTAY_API_URL=http://127.0.0.1:8000
 ENV NEXT_PUBLIC_BANTAY_API_URL=${NEXT_PUBLIC_BANTAY_API_URL}
 RUN npm run build

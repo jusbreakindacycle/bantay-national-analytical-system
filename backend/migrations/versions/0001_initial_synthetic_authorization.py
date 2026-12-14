@@ -45,8 +45,10 @@ def upgrade() -> None:
         "synthetic_records",
         sa.Column("record_id", sa.String(length=64), primary_key=True),
         sa.Column(
-            "matter_id", sa.String(length=64),
-            sa.ForeignKey("synthetic_matters.matter_id"), nullable=False,
+            "matter_id",
+            sa.String(length=64),
+            sa.ForeignKey("synthetic_matters.matter_id"),
+            nullable=False,
         ),
         sa.Column("title", sa.String(length=160), nullable=False),
         sa.Column("content", sa.Text(), nullable=False),
@@ -89,8 +91,10 @@ def upgrade() -> None:
         sa.Column("event_id", sa.String(length=36), primary_key=True),
         sa.Column("sequence", sa.Integer(), nullable=False),
         sa.Column(
-            "policy_decision_id", sa.String(length=36),
-            sa.ForeignKey("policy_decisions.decision_id"), nullable=False,
+            "policy_decision_id",
+            sa.String(length=36),
+            sa.ForeignKey("policy_decisions.decision_id"),
+            nullable=False,
         ),
         sa.Column("event_type", sa.String(length=48), nullable=False),
         sa.Column("actor_id", sa.String(length=64), nullable=False),
@@ -149,8 +153,10 @@ def downgrade() -> None:
         op.execute("DROP FUNCTION IF EXISTS bantay_reject_immutable_change();")
     elif dialect == "sqlite":
         for name in (
-            "policy_decisions_no_update", "policy_decisions_no_delete",
-            "audit_events_no_update", "audit_events_no_delete",
+            "policy_decisions_no_update",
+            "policy_decisions_no_delete",
+            "audit_events_no_update",
+            "audit_events_no_delete",
         ):
             op.execute(f"DROP TRIGGER IF EXISTS {name};")
     op.drop_table("audit_events")

@@ -17,7 +17,9 @@ def test_environment_defaults_to_disabled(monkeypatch) -> None:
     assert Settings.from_environment().environment == "disabled"
 
 
-def test_audit_failure_rolls_back_decision_and_prevents_access(monkeypatch, session_factory) -> None:
+def test_audit_failure_rolls_back_decision_and_prevents_access(
+    monkeypatch, session_factory
+) -> None:
     def fail_audit(*args, **kwargs):
         raise SQLAlchemyError("synthetic test audit outage")
 
@@ -25,9 +27,13 @@ def test_audit_failure_rolls_back_decision_and_prevents_access(monkeypatch, sess
     with session_factory() as session:
         with pytest.raises(AuditPersistenceError):
             service.authorize_and_record(
-                session, environment="synthetic", actor_id="synthetic-analyst-001",
-                matter_id="SYN-MATTER-001", resource_id="SYN-RECORD-001",
-                purpose_code=PURPOSE, legal_basis_reference=LEGAL_BASIS,
+                session,
+                environment="synthetic",
+                actor_id="synthetic-analyst-001",
+                matter_id="SYN-MATTER-001",
+                resource_id="SYN-RECORD-001",
+                purpose_code=PURPOSE,
+                legal_basis_reference=LEGAL_BASIS,
                 correlation_id="test-correlation",
             )
         assert session.scalar(select(PolicyDecision)) is None
@@ -45,8 +51,10 @@ def test_api_returns_service_unavailable_when_audit_cannot_persist(client, monke
         "/api/v1/synthetic/records/access",
         headers={"X-Synthetic-Actor": "synthetic-analyst-001"},
         json={
-            "matter_id": "SYN-MATTER-001", "record_id": "SYN-RECORD-001",
-            "purpose_code": PURPOSE, "legal_basis_reference": LEGAL_BASIS,
+            "matter_id": "SYN-MATTER-001",
+            "record_id": "SYN-RECORD-001",
+            "purpose_code": PURPOSE,
+            "legal_basis_reference": LEGAL_BASIS,
         },
     )
     assert response.status_code == 503
@@ -69,8 +77,10 @@ def test_synthetic_access_route_is_disabled_outside_synthetic_mode(session_facto
             "/api/v1/synthetic/records/access",
             headers={"X-Synthetic-Actor": "synthetic-analyst-001"},
             json={
-                "matter_id": "SYN-MATTER-001", "record_id": "SYN-RECORD-001",
-                "purpose_code": PURPOSE, "legal_basis_reference": LEGAL_BASIS,
+                "matter_id": "SYN-MATTER-001",
+                "record_id": "SYN-RECORD-001",
+                "purpose_code": PURPOSE,
+                "legal_basis_reference": LEGAL_BASIS,
             },
         )
     assert response.status_code == 503

@@ -19,7 +19,5 @@ class Settings:
     def from_environment(cls) -> Settings:
         return cls(
             environment=os.getenv("BANTAY_ENV", "disabled").strip().lower(),
-            database_url=os.getenv(
-                "DATABASE_URL", "sqlite+pysqlite:///./bantay.synthetic.db"
-            ),
+            database_url=os.getenv("DATABASE_URL", "sqlite+pysqlite:///./bantay.synthetic.db"),
         )

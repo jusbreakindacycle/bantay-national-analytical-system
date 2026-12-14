@@ -16,18 +16,38 @@ GENESIS_HASH = hashlib.sha256(b"BANTAY_SYNTHETIC_AUDIT_CHAIN_V1").hexdigest()
 
 
 def _payload(
-    *, sequence: int, policy_decision_id: str, event_type: str, actor_id: str,
-    action: str, resource_id: str, matter_id: str, decision: str,
-    reason_code: str, policy_version: str, correlation_id: str,
+    *,
+    sequence: int,
+    policy_decision_id: str,
+    event_type: str,
+    actor_id: str,
+    action: str,
+    resource_id: str,
+    matter_id: str,
+    decision: str,
+    reason_code: str,
+    policy_version: str,
+    correlation_id: str,
     occurred_at: datetime,
 ) -> dict[str, object]:
-    timestamp = occurred_at.replace(tzinfo=timezone.utc) if occurred_at.tzinfo is None else occurred_at.astimezone(timezone.utc)
+    timestamp = (
+        occurred_at.replace(tzinfo=timezone.utc)
+        if occurred_at.tzinfo is None
+        else occurred_at.astimezone(timezone.utc)
+    )
     return {
-        "sequence": sequence, "policy_decision_id": policy_decision_id,
-        "event_type": event_type, "actor_id": actor_id, "action": action,
-        "resource_id": resource_id, "matter_id": matter_id, "decision": decision,
-        "reason_code": reason_code, "policy_version": policy_version,
-        "correlation_id": correlation_id, "occurred_at": timestamp.isoformat(),
+        "sequence": sequence,
+        "policy_decision_id": policy_decision_id,
+        "event_type": event_type,
+        "actor_id": actor_id,
+        "action": action,
+        "resource_id": resource_id,
+        "matter_id": matter_id,
+        "decision": decision,
+        "reason_code": reason_code,
+        "policy_version": policy_version,
+        "correlation_id": correlation_id,
+        "occurred_at": timestamp.isoformat(),
     }
 
 
@@ -37,9 +57,17 @@ def _digest(previous_hash: str, payload: dict[str, object]) -> str:
 
 
 def append_authorization_event(
-    session: Session, *, policy_decision_id: str, actor_id: str, action: str,
-    resource_id: str, matter_id: str, decision: str, reason_code: str,
-    policy_version: str, correlation_id: str,
+    session: Session,
+    *,
+    policy_decision_id: str,
+    actor_id: str,
+    action: str,
+    resource_id: str,
+    matter_id: str,
+    decision: str,
+    reason_code: str,
+    policy_version: str,
+    correlation_id: str,
 ) -> AuditEvent:
     """Append inside the caller's transaction so the decision and event commit together."""
     head = session.execute(
@@ -49,20 +77,36 @@ def append_authorization_event(
     occurred_at = datetime.now(timezone.utc)
     event_type = "authorization.allowed" if decision == "allow" else "authorization.denied"
     payload = _payload(
-        sequence=sequence, policy_decision_id=policy_decision_id,
-        event_type=event_type, actor_id=actor_id, action=action,
-        resource_id=resource_id, matter_id=matter_id, decision=decision,
-        reason_code=reason_code, policy_version=policy_version,
-        correlation_id=correlation_id, occurred_at=occurred_at,
+        sequence=sequence,
+        policy_decision_id=policy_decision_id,
+        event_type=event_type,
+        actor_id=actor_id,
+        action=action,
+        resource_id=resource_id,
+        matter_id=matter_id,
+        decision=decision,
+        reason_code=reason_code,
+        policy_version=policy_version,
+        correlation_id=correlation_id,
+        occurred_at=occurred_at,
     )
     event_hash = _digest(head.last_hash, payload)
     event = AuditEvent(
-        event_id=str(uuid4()), sequence=sequence,
-        policy_decision_id=policy_decision_id, event_type=event_type,
-        actor_id=actor_id, action=action, resource_id=resource_id,
-        matter_id=matter_id, decision=decision, reason_code=reason_code,
-        policy_version=policy_version, correlation_id=correlation_id,
-        occurred_at=occurred_at, previous_hash=head.last_hash, event_hash=event_hash,
+        event_id=str(uuid4()),
+        sequence=sequence,
+        policy_decision_id=policy_decision_id,
+        event_type=event_type,
+        actor_id=actor_id,
+        action=action,
+        resource_id=resource_id,
+        matter_id=matter_id,
+        decision=decision,
+        reason_code=reason_code,
+        policy_version=policy_version,
+        correlation_id=correlation_id,
+        occurred_at=occurred_at,
+        previous_hash=head.last_hash,
+        event_hash=event_hash,
     )
     session.add(event)
     head.last_sequence = sequence
@@ -83,11 +127,17 @@ def verify_audit_chain(session: Session) -> bool:
         if event.sequence != expected_sequence or event.previous_hash != previous_hash:
             return False
         payload = _payload(
-            sequence=event.sequence, policy_decision_id=event.policy_decision_id,
-            event_type=event.event_type, actor_id=event.actor_id,
-            action=event.action, resource_id=event.resource_id, matter_id=event.matter_id,
-            decision=event.decision, reason_code=event.reason_code,
-            policy_version=event.policy_version, correlation_id=event.correlation_id,
+            sequence=event.sequence,
+            policy_decision_id=event.policy_decision_id,
+            event_type=event.event_type,
+            actor_id=event.actor_id,
+            action=event.action,
+            resource_id=event.resource_id,
+            matter_id=event.matter_id,
+            decision=event.decision,
+            reason_code=event.reason_code,
+            policy_version=event.policy_version,
+            correlation_id=event.correlation_id,
             occurred_at=event.occurred_at,
         )
         calculated = _digest(previous_hash, payload)

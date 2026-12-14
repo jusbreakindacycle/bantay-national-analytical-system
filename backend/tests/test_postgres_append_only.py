@@ -24,20 +24,30 @@ def test_postgresql_rejects_mutation_and_deletion_of_decisions_and_audit_events(
     try:
         with Session(engine) as session:
             authorize_and_record(
-                session, environment="synthetic", actor_id="synthetic-analyst-001",
-                matter_id="SYN-MATTER-001", resource_id="SYN-RECORD-001",
-                purpose_code=PURPOSE, legal_basis_reference=LEGAL_BASIS,
+                session,
+                environment="synthetic",
+                actor_id="synthetic-analyst-001",
+                matter_id="SYN-MATTER-001",
+                resource_id="SYN-RECORD-001",
+                purpose_code=PURPOSE,
+                legal_basis_reference=LEGAL_BASIS,
                 correlation_id="postgres-append-only-test",
             )
-            decision = session.scalar(select(PolicyDecision).order_by(PolicyDecision.decided_at.desc()))
+            decision = session.scalar(
+                select(PolicyDecision).order_by(PolicyDecision.decided_at.desc())
+            )
             event = session.scalar(select(AuditEvent).order_by(AuditEvent.sequence.desc()))
             assert decision is not None and event is not None
             decision_id, event_id = decision.decision_id, event.event_id
 
         for statement in (
-            update(PolicyDecision).where(PolicyDecision.decision_id == decision_id).values(reason_code="tampered"),
+            update(PolicyDecision)
+            .where(PolicyDecision.decision_id == decision_id)
+            .values(reason_code="tampered"),
             delete(PolicyDecision).where(PolicyDecision.decision_id == decision_id),
-            update(AuditEvent).where(AuditEvent.event_id == event_id).values(reason_code="tampered"),
+            update(AuditEvent)
+            .where(AuditEvent.event_id == event_id)
+            .values(reason_code="tampered"),
             delete(AuditEvent).where(AuditEvent.event_id == event_id),
         ):
             with Session(engine) as session:

@@ -110,7 +110,7 @@ export default function HomePage() {
             {apiReady ? "READY" : healthError ? "OFFLINE" : "CHECKING"}
           </span>
           <span className="connection-detail">
-            {apiReady ? "Synthetic database connected" : healthError ?? "Waiting for local API"}
+            {apiReady ? "Synthetic database connected" : (healthError ?? "Waiting for local API")}
           </span>
         </div>
       </section>

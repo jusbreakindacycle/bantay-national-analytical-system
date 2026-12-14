@@ -169,7 +169,7 @@ jobs:
       - name: Export formatted tracked files
         run: |
           set -euo pipefail
-          git diff --name-only | sort > /tmp/formatted-files.txt
+          { git diff --name-only; printf '%s\n' 'apps/analyst-web/package-lock.json'; } | sort -u > /tmp/formatted-files.txt
           while IFS= read -r file; do
             [ -n "$file" ] || continue
             printf 'BANTAY_FORMAT_FILE:%s\n' "$file"

@@ -22,7 +22,9 @@ def test_health_reports_database_ready(client) -> None:
     assert response.json() == {"status": "ok", "environment": "synthetic", "database": "ready"}
 
 
-def test_authorized_synthetic_request_returns_record_and_is_audited(client, db_session: Session) -> None:
+def test_authorized_synthetic_request_returns_record_and_is_audited(
+    client, db_session: Session
+) -> None:
     response = client.post(
         "/api/v1/synthetic/records/access",
         headers={"X-Synthetic-Actor": "synthetic-analyst-001"},
@@ -115,7 +117,12 @@ def test_request_cannot_supply_actor_role_or_action(client) -> None:
     response = client.post(
         "/api/v1/synthetic/records/access",
         headers={"X-Synthetic-Actor": "synthetic-analyst-001"},
-        json={**PAYLOAD, "actor_id": "synthetic-analyst-001", "role": "analyst", "action": "synthetic.record.read"},
+        json={
+            **PAYLOAD,
+            "actor_id": "synthetic-analyst-001",
+            "role": "analyst",
+            "action": "synthetic.record.read",
+        },
     )
     assert response.status_code == 422
 
@@ -140,9 +147,13 @@ def test_audit_chain_detects_deleted_event(db_session: Session) -> None:
 
 def _append_test_event(db_session: Session) -> None:
     authorize_and_record(
-        db_session, environment="synthetic", actor_id="synthetic-analyst-001",
-        matter_id="SYN-MATTER-001", resource_id="SYN-RECORD-001",
-        purpose_code=PURPOSE, legal_basis_reference=LEGAL_BASIS,
+        db_session,
+        environment="synthetic",
+        actor_id="synthetic-analyst-001",
+        matter_id="SYN-MATTER-001",
+        resource_id="SYN-RECORD-001",
+        purpose_code=PURPOSE,
+        legal_basis_reference=LEGAL_BASIS,
         correlation_id="audit-chain-test",
     )
 

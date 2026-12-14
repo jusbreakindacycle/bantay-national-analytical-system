@@ -11,7 +11,11 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from bantay.models import (
-    AuditEvent, PolicyDecision, SyntheticActor, SyntheticMatter, SyntheticRecord,
+    AuditEvent,
+    PolicyDecision,
+    SyntheticActor,
+    SyntheticMatter,
+    SyntheticRecord,
 )
 from bantay.synthetic.seed import seed_synthetic_session
 
@@ -40,15 +44,23 @@ def test_alembic_migration_applies_to_clean_sqlite_database(tmp_path, monkeypatc
         with Session(engine) as session:
             assert session.scalar(select(func.count()).select_from(SyntheticActor)) == 0
             decision_id = str(uuid4())
-            session.add(PolicyDecision(
-                decision_id=decision_id, actor_id="synthetic-test-actor",
-                actor_role="analyst", action="synthetic.record.read",
-                resource_id="SYN-RECORD-001", matter_id="SYN-MATTER-001",
-                purpose_code="SYNTHETIC_TEST_PURPOSE",
-                legal_basis_reference="SYNTHETIC_TEST_REFERENCE", allowed=True,
-                reason_code="authorized", policy_version="1.0.0",
-                correlation_id=str(uuid4()), decided_at=datetime.now(timezone.utc),
-            ))
+            session.add(
+                PolicyDecision(
+                    decision_id=decision_id,
+                    actor_id="synthetic-test-actor",
+                    actor_role="analyst",
+                    action="synthetic.record.read",
+                    resource_id="SYN-RECORD-001",
+                    matter_id="SYN-MATTER-001",
+                    purpose_code="SYNTHETIC_TEST_PURPOSE",
+                    legal_basis_reference="SYNTHETIC_TEST_REFERENCE",
+                    allowed=True,
+                    reason_code="authorized",
+                    policy_version="1.0.0",
+                    correlation_id=str(uuid4()),
+                    decided_at=datetime.now(timezone.utc),
+                )
+            )
             session.commit()
             for table in (PolicyDecision, AuditEvent):
                 with pytest.raises(SQLAlchemyError):

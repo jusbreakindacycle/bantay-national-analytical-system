@@ -84,9 +84,7 @@ def evaluate_policy(request: PolicyInput) -> PolicyResult:
             "actor_not_assigned",
         ),
         (
-            request.purpose_code == request.matter.purpose_code
-            if request.matter
-            else False,
+            request.purpose_code == request.matter.purpose_code if request.matter else False,
             "purpose_mismatch",
         ),
         (
@@ -100,9 +98,7 @@ def evaluate_policy(request: PolicyInput) -> PolicyResult:
             "action_not_allowed",
         ),
         (
-            request.resource_id in request.matter.allowed_resource_ids
-            if request.matter
-            else False,
+            request.resource_id in request.matter.allowed_resource_ids if request.matter else False,
             "resource_out_of_scope",
         ),
     )

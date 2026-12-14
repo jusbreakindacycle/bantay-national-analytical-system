@@ -6,30 +6,42 @@ from datetime import datetime, timezone
 import pytest
 
 from bantay.authorization.policy import (
-    ActorContext, MatterContext, PolicyInput, evaluate_policy,
+    ActorContext,
+    MatterContext,
+    PolicyInput,
+    evaluate_policy,
 )
 from bantay.synthetic.seed import LEGAL_BASIS, PURPOSE
 
 NOW = datetime(2026, 12, 15, 0, 0, tzinfo=timezone.utc)
 ACTOR = ActorContext(
-    actor_id="synthetic-analyst-001", role="analyst",
-    is_active=True, is_synthetic=True,
+    actor_id="synthetic-analyst-001",
+    role="analyst",
+    is_active=True,
+    is_synthetic=True,
 )
 MATTER = MatterContext(
-    matter_id="SYN-MATTER-001", status="approved",
-    purpose_code=PURPOSE, legal_basis_reference=LEGAL_BASIS,
+    matter_id="SYN-MATTER-001",
+    status="approved",
+    purpose_code=PURPOSE,
+    legal_basis_reference=LEGAL_BASIS,
     authorized_actor_ids=("synthetic-analyst-001",),
     allowed_actions=("synthetic.record.read",),
     allowed_resource_ids=("SYN-RECORD-001",),
-    expires_at=datetime(2030, 1, 1, tzinfo=timezone.utc), is_synthetic=True,
+    expires_at=datetime(2030, 1, 1, tzinfo=timezone.utc),
+    is_synthetic=True,
 )
 
 
 def request(**overrides: object) -> PolicyInput:
     base = PolicyInput(
-        environment="synthetic", actor=ACTOR, matter=MATTER,
-        action="synthetic.record.read", resource_id="SYN-RECORD-001",
-        purpose_code=PURPOSE, legal_basis_reference=LEGAL_BASIS,
+        environment="synthetic",
+        actor=ACTOR,
+        matter=MATTER,
+        action="synthetic.record.read",
+        resource_id="SYN-RECORD-001",
+        purpose_code=PURPOSE,
+        legal_basis_reference=LEGAL_BASIS,
         requested_at=NOW,
     )
     return replace(base, **overrides)

@@ -26,9 +26,7 @@ class SyntheticRecordAccessRequest(BaseModel):
     matter_id: str = Field(pattern=r"^SYN-MATTER-[A-Z0-9-]{1,32}$", max_length=64)
     record_id: str = Field(pattern=r"^SYN-RECORD-[A-Z0-9-]{1,32}$", max_length=64)
     purpose_code: str = Field(pattern=r"^SYNTHETIC_[A-Z0-9_]{1,80}$", max_length=96)
-    legal_basis_reference: str = Field(
-        pattern=r"^SYNTHETIC_[A-Z0-9_]{1,80}$", max_length=96
-    )
+    legal_basis_reference: str = Field(pattern=r"^SYNTHETIC_[A-Z0-9_]{1,80}$", max_length=96)
 
 
 class SyntheticRecordResponse(BaseModel):

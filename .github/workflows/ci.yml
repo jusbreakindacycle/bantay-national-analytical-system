@@ -160,9 +160,22 @@ jobs:
       - name: Install frontend formatter
         working-directory: apps/analyst-web
         run: npm install --no-audit --no-fund
-      - name: Apply Ruff formatter
+      - name: Apply Ruff safe lint fixes and formatter
         working-directory: backend
-        run: ruff format src tests migrations
+        run: |
+          ruff check --fix src tests migrations
+          python - <<'PY'
+          from pathlib import Path
+          path = Path("src/bantay/synthetic/seed.py")
+          source = path.read_text()
+          source = source.replace(
+              'content="FICTIONAL TEST MATERIAL ONLY. No real person, organization, transaction or government information.",',
+              'content=(\n                "FICTIONAL TEST MATERIAL ONLY. No real person, organization, transaction or government "
+                "information."\n            ),',
+          )
+          path.write_text(source)
+          PY
+          ruff format src tests migrations
       - name: Apply Prettier formatter
         working-directory: apps/analyst-web
         run: npx prettier --write "app/**/*.{ts,tsx,css}" "tests/**/*.{ts,tsx}" "*.json" "*.mjs" "*.ts"

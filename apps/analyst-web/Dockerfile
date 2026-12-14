@@ -7,7 +7,7 @@ FROM node:26-alpine AS builder
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY --from=dependencies /app/node_modules ./node_modules
-COPY . .
+COPY . . 
 ARG NEXT_PUBLIC_BANTAY_API_URL=http://127.0.0.1:8000
 ENV NEXT_PUBLIC_BANTAY_API_URL=${NEXT_PUBLIC_BANTAY_API_URL}
 RUN npm run build
@@ -15,7 +15,7 @@ RUN npm run build
 FROM node:26-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production \
-    NEXT_TELEMETRI_DISABLED=1 \
+    NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000 \
     HOSTNAME=0.0.0.0
 COPY --from=builder /app/public ./public

@@ -1,65 +1,41 @@
-# BANTAY --- Machine Capability Specification v1.1
+# BANTAY --- National Intelligence System Specification v1.2
 
-## Discovery Intelligence, Continuous Analytical Intelligence, and Person-of-Interest Analysis
+## National Intelligence Mission, Integrated Discovery, and Institutional Integrity
 
-**Baseline:** 14 December 2026\
-**Status:** Proposed logical architecture. This document does not
+**Baseline:** 16 December 2026\
+**Status:** Proposed national-intelligence system and logical architecture. This document does not
 authorize collection, access, monitoring, investigation, or processing
 of real-world personal data.\
-**Relationship to v1.0:** Extends the BANTAY Final Foundation v1.0;
-retains its constitutional, governance, human-rights, privacy, security,
-and institutional principles.
+**Change from v1.1:** Adopts the approved national-intelligence-system mission framing and integrates advanced, continuously operating multi-agent intelligence and institutional-integrity requirements. The v1.1 baseline remains preserved in Git history. Existing constitutional, governance, human-rights, privacy, security, and institutional principles remain in force.
+
+
 
 ------------------------------------------------------------------------
 
 ## 1. Purpose and mission
 
-BANTAY combines two capabilities in one independently governed national
-analytical capability:
+BANTAY is designed as a Philippine **National Intelligence System**: an integrated, continuously operating, multi-agent national analytical system intended to serve the public interest, protect constitutional order and rights, help identify and understand material threats, corruption, institutional abuse and other matters of legitimate national concern, and produce objective, evidence-grounded intelligence for competent human authorities.
 
-1.  **Broad, purpose-bound discovery:** identify relevant persons,
-    organizations, assets, events, records, relationships, and patterns
-    across information environments to which BANTAY has lawful and
-    documented access.
-2.  **Independent evidence and institutional-integrity analysis:** test
-    authenticity, completeness, provenance, consistency, and
-    interpretation; examine institutional handling; and scrutinize
-    BANTAY's own operations.
+“National Intelligence System” describes BANTAY's intended mission, scope and operating model. It does not itself confer jurisdiction, investigative powers, source access, coercive authority, or permission to operate. Its long-term institutional objective is a constitutionally independent national capability. The constitutional or statutory vehicle, mandate, oversight arrangements, funding, institutional sponsorship and source-specific powers required to establish that capability remain matters for formal legal and institutional processes. This specification does not establish them.
 
-This specification completes three previously underspecified
-capabilities:
+BANTAY integrates two mutually reinforcing primary intelligence functions:
 
--   Discovery and entity-resolution engine.
--   Continuous analytical intelligence engine.
--   Person-of-interest analytical workspace and lifecycle.
+1. **Broad national intelligence discovery and analysis:** discover relevant information across lawfully accessible information environments; resolve and disambiguate persons, organizations and other entities; connect records, relationships, events and timelines; identify patterns and competing explanations; and continuously reassess relevant information as authorized updates arrive.
+2. **Independent evidence, institutional-integrity and system-integrity analysis:** examine evidence quality, provenance, completeness, alteration and consistency; test institutional handling, conflicts of interest, omissions and possible interference; independently challenge analytical findings; and scrutinize BANTAY's own access, administration, models, agents, controls and outputs.
 
-They are coordinated services operating over a common authorization,
-evidence, provenance, and audit foundation---not three independent
-surveillance systems.
+These functions operate over shared authorization, evidence, provenance, security, agent-governance and audit foundations. They are not separate products or disconnected applications.
 
-> BANTAY exists to discover, analyze and verify relevant information
-> across authorized national information environments, identify
-> otherwise hidden relationships and patterns, independently examine
-> evidence and institutional conduct, and expose inaccuracies,
-> manipulation, conflicts of interest and abuse of authority. Its
-> analytical capabilities shall operate independently of the
-> institutions under examination, subject to constitutional rights,
-> lawful authority, due process and independent oversight.
+**Continuous analysis is a system-wide operating mode**, not permission for population-wide monitoring. It applies only to approved sources, fields, matters, purposes, periods and events. The person-of-interest workspace is a matter-specific analytical workspace within this system. It is not a permanent dossier, a legal status, a generalized watchlist or a person-risk score.
+
+BANTAY's intelligence lifecycle must connect approved intelligence requirements and tasking, source discovery and assessment, authorized acquisition, processing, entity and event resolution, analysis, competing-hypothesis testing, independent challenge, accountable dissemination, feedback, correction and audit. AI agents may assist with bounded tasks throughout this lifecycle, but deterministic controls and accountable people retain authority over access, scope, review and consequential decisions.
+
+> BANTAY exists to discover, analyze and verify relevant information across authorized national information environments, identify otherwise hidden but materially relevant relationships and patterns, independently examine evidence and institutional conduct, and expose inaccuracies, manipulation, conflicts of interest and abuse of authority. Its analytical capabilities shall operate independently of the institutions under examination, subject to constitutional rights, lawful authority, due process and independent oversight.
 >
-> BANTAY must be capable of investigating the integrity of its own
-> operations. No institution should be able to demand that the machine
-> accept its conclusions without examination. No administrator should be
-> able to silently rewrite its findings. No AI model should be able to
-> turn an inference into an established fact.
+> BANTAY must be capable of investigating the integrity of its own operations. No institution should be able to demand that the system accept its conclusions without examination. No administrator, developer, political officeholder or other single actor should be able to silently rewrite its findings, disable independent scrutiny or manufacture an unreviewable access path. No AI model should be able to turn an inference into an established fact.
 
-**Broad discovery means searching and analyzing the full range of
-relevant, lawfully accessible sources for a defined and authorized
-purpose.** It does not mean unrestricted access to all government,
-commercial, communications, location, financial, biometric, or personal
-information; population-wide tracking; or permanent dossiers on every
-person. A newly discovered person or entity may be examined only when
-materially connected to the authorized matter, with documented
-relevance, proportionality, provenance, and review.
+**Broad discovery means searching and analyzing the full range of relevant, lawfully accessible sources for a defined and authorized purpose.** BANTAY must not be limited to a fixed list of databases already connected to it: it may identify candidate sources beyond its current connector catalogue. However, discovering a source is not authorization to access it. Any source use remains subject to source-specific law, access restrictions, privacy, provider procedures, source reliability, purpose limitation, provenance and evidentiary requirements.
+
+Broad discovery does not mean unrestricted access to all government, commercial, communications, location, financial, biometric or personal information; population-wide tracking; or permanent dossiers on every person. A newly discovered person or entity may be examined only when materially connected to an authorized matter, with documented relevance, proportionality, provenance and review.
 
 ## 2. Non-negotiable design principles
 
@@ -82,7 +58,7 @@ relevance, proportionality, provenance, and review.
 10. When authority, identity, or source integrity is uncertain,
     consequential access or use is denied or paused pending review.
 
-## 3. Capability A --- Discovery and entity-resolution engine
+## 3. National Intelligence Function A --- Discovery and entity-resolution engine
 
 ### 3.1 Objective
 
@@ -91,7 +67,11 @@ starting from a legitimate question, matter, event, entity, or record.
 Reveal relevant connections not known to the requesting analyst while
 preventing unbounded expansion into unrelated people or records.
 
-### 3.2 Source classes
+### 3.2 Source discovery, source classes and source admission
+
+BANTAY is not restricted to a static, pre-integrated source catalogue. For an approved intelligence requirement, it may identify candidate sources through lawful public-source research, official catalogues, source-owner referrals, analyst-directed research and documented source metadata. This capability is **source discovery**, not source access.
+
+Before content from a newly identified source is retrieved, ingested or relied upon, the source must be assessed and admitted through the source registry and deterministic policy controls. Assessment must cover source identity and ownership, lawful access basis, terms and restrictions, permitted purpose, data classes and fields, sensitivity, provenance, reliability, quality limitations, acquisition method, retention, security and accountable source contact. If any required authority or condition is absent or uncertain, the system may record the candidate as unverified but must not access or ingest restricted content. Public availability does not waive applicable law, privacy, terms or purpose limits. No indiscriminate scraping, access-control circumvention or unauthorized collection is permitted.
 
 Subject to source-specific legal authority, agreements, technical
 controls, and security accreditation:
@@ -200,7 +180,7 @@ circumvention of warrants, encryption, provider procedures, or access
 controls; or treatment of anonymous tips, leaked datasets, scraped
 personal data, or unverified material as authoritative evidence.
 
-## 4. Capability B --- Continuous analytical intelligence engine
+## 4. National Intelligence Function B --- Continuous analytical intelligence engine
 
 ### 4.1 Objective
 
@@ -254,7 +234,7 @@ version, or audit logging cannot be verified, pause the affected path,
 preserve the failure record, and notify an independent control function.
 Never silently continue in a degraded-trust state.
 
-## 5. Capability C --- Person-of-interest analytical workspace
+## 5. Matter-specific person-of-interest analytical workspace
 
 ### 5.1 Objective
 
@@ -340,7 +320,9 @@ Reports cannot be finalized until material contradictions, gaps,
 identity uncertainty, and alternatives are documented. Independent
 reviewer signs off or records dissent.
 
-## 6. Shared analytical foundation
+## 6. Shared national-intelligence foundation
+
+Continuous operation, source discovery, entity resolution, institutional-integrity analysis and person-of-interest workspaces all depend on the same governed foundations below. No agent or analytical function may bypass them.
 
 ### Authorization and policy engine
 
@@ -384,10 +366,35 @@ or failure modes. Preserve dissent and material disagreement.
 
 ## 7. Security and anti-capture architecture
 
+BANTAY's intended institutional independence must be protected by technical, operational and external governance controls. Independence does not mean exemption from the Constitution, law, courts, independent oversight or public accountability. No product design can by itself create constitutional independence or confer public powers.
+
 -   Separate identity administration, source authorization, analytical
-    operations, audit custody, and cryptographic key custody.
--   No single administrator can grant themselves access, alter audit
-    history, change models, and approve resulting output.
+    operations, audit custody, cryptographic key custody, model governance,
+    report release and independent oversight.
+-   No single person, role, administrator, founder, developer, political
+    officeholder, hosting institution, operational commander or source
+    institution may independently grant themselves access, expand source
+    scope, alter policy, rewrite evidence, change models, suppress findings,
+    erase audit history and approve the resulting action.
+-   Enforce separation of duties and dual or threshold authorization for
+    high-impact operations. The identities approving an operation must be
+    distinct from the identities executing it and independently reviewing
+    its results.
+-   Protect audit custody and integrity verification outside the control
+    of ordinary operational administrators. Provide independently held
+    replication, periodic external verification and protected escalation
+    routes for suspected interference.
+-   Use independently governed key custody and documented recovery;
+    hardware-backed protection where justified.
+-   Record attempted as well as successful privilege changes, policy
+    changes, source-scope changes, evidence amendments, model deployments,
+    report restrictions, emergency access and oversight actions.
+-   Apply conflict-of-interest declarations, recusal and independent
+    reassignment where an operator, reviewer or institution has an interest
+    in the matter.
+-   Emergency access, where lawful, must be narrow, time-limited,
+    attributable, independently reviewed after use and incapable of
+    silently disabling audit or other safeguards.
 -   Hardware-backed key protection where justified, split custody,
     documented recovery.
 -   Append-only, tamper-evident audit records with independent
@@ -500,7 +507,9 @@ dates/time zones; a document with known modification history; incomplete
 chain of custody; a false relationship inferred from shared address; a
 source that corrects an earlier statement; an investigator who omits
 contradictory evidence; an attempted unauthorized administrative change;
-and a model update that changes an output.
+a coordinated privileged-user attempt to suppress or alter a finding; a
+developer or administrator attempting to bypass independent review; and
+a model update that changes an output.
 
 ### Required demonstrations
 
@@ -512,9 +521,10 @@ and a model update that changes an output.
 5.  Display supporting and contradictory evidence side by side.
 6.  Identify custody gaps and unexplained record changes.
 7.  Trace model update and affected outputs.
-8.  Detect and preserve unauthorized administrative attempt.
-9.  Enable independent reproduction of a material finding.
-10. Produce a report separating known, unknown, disputed, inferred, and
+8.  Detect and preserve unauthorized administrative attempts, including attempts to combine separated privileges or suppress an adverse finding.
+9.  Demonstrate that an operational administrator cannot unilaterally alter evidence, audit history, model state and report disposition.
+10. Enable independent reproduction of a material finding.
+11. Produce a report separating known, unknown, disputed, inferred, and
     unestablished matters.
 
 ### Proposed acceptance gates (not achieved results)
@@ -526,6 +536,8 @@ and a model update that changes an output.
 -   100% of seeded material contradictions surfaced.
 -   100% of seeded unauthorized administrative changes detected, or test
     fails.
+-   100% of seeded attempts to bypass separation of duties, suppress findings
+    or alter protected audit history are denied or independently detected.
 -   100% of material model-version changes traceable to affected
     outputs.
 -   100% of reports distinguish facts, source assertions, and
@@ -568,73 +580,63 @@ rights impact, and capture. Access expires or requires renewal unless
 affirmatively justified. Sunset capabilities that no longer demonstrate
 necessity and public value.
 
-## 13. Final capability definition
+## 13. Final national-intelligence-system definition
 
-BANTAY is designed to: 1. Discover relevant information across
-authorized national information environments. 2. Identify and
-disambiguate relevant persons and entities. 3. Discover documented
-relationships, events, and patterns. 4. Continuously analyze approved
-source updates for material changes and anomalies. 5. Maintain
-matter-specific, evidence-backed person-of-interest workspaces. 6.
-Examine digital, documentary, financial, organizational, and other
-lawfully accessible evidence. 7. Reconstruct timelines and identify
-contradictions, omissions, and provenance gaps. 8. Generate and test
-competing hypotheses. 9. Examine institutional handling, access,
-alteration, and possible interference. 10. Preserve reproducible
-findings, dissent, corrections, and uncertainty. 11. Independently
-scrutinize its own users, administrators, models, access, and outputs.
-12. Produce accountable analytical referrals without autonomous coercive
-authority.
+BANTAY is designed as a national intelligence system that integrates:
 
-**The intended result is a powerful national analytical machine, not an
-unchecked national surveillance authority.**
+1. Broad discovery across relevant information environments, including
+   identification of candidate sources beyond a fixed pre-connected list,
+   followed by source-specific authorization before access or use.
+2. Entity resolution and disambiguation with explicit uncertainty,
+   counter-evidence and human confirmation for consequential matches.
+3. Relationship, event, temporal and pattern analysis grounded in
+   provenance rather than proximity-based suspicion.
+4. Continuous analysis of approved source updates across the system's
+   intelligence functions, with bounded processing and human disposition.
+5. Matter-specific analytical workspaces for persons, organizations,
+   events and other entities relevant to an authorized question.
+6. Evidence, document, digital, financial and institutional-integrity
+   analysis with explicit limitations and chain of custody.
+7. Competing hypotheses, falsification, contradiction and exculpatory
+   evidence analysis.
+8. Reproducible intelligence products that distinguish facts, source
+   assertions, inferences, disputes and unknowns.
+9. Independent scrutiny of institutions under examination and of BANTAY's
+   own users, administrators, models, agents, permissions and outputs.
+10. Accountable human referrals and decision support without autonomous
+    adjudication, coercive action or enforcement authority.
+
+**The intended result is a powerful, continuously operating national intelligence system under law and independent oversight, not an unchecked national surveillance or enforcement authority.**
 
 ## 14. Final status
 
-  -----------------------------------------------------------------------
-  Item                                Status
-  ----------------------------------- -----------------------------------
-  Mission and integrated two-engine   Defined
-  vision                              
+| Item | Status |
+|---|---|
+| National intelligence system mission and two complementary functions | Defined as design intent |
+| Broad discovery and entity resolution | Specified at logical capability level |
+| Continuous multi-agent analytical operation | Specified as a bounded cross-cutting operating mode |
+| Matter-specific person/entity analysis | Specified |
+| Evidence, provenance and institutional-integrity analysis | Specified |
+| BANTAY self-integrity and independent verification | Specified as design requirements |
+| Separation of duties and anti-capture controls | Specified as design requirements; not yet technically validated |
+| Constitutionally independent national capability | Intended institutional model; requires formal constitutional/statutory process |
+| Philippine legal authority for each source and purpose | Requires formal legal opinion and source-specific validation |
+| Agency sponsorship and institutional establishment | Not obtained / not established |
+| Production source access | Not authorized |
+| Synthetic demonstrator | Proposed; not yet evaluated against this specification |
+| Operational readiness | Not established |
 
-  Discovery engine                    Specified at logical capability
-                                      level
+**Decision:** This v1.2 baseline adopts BANTAY's approved national-intelligence-system mission framing and integrates broad intelligence discovery with independent evidence and institutional-integrity analysis. Continuous operation is a governed, cross-cutting mode, and person-of-interest analysis is a matter-specific workspace rather than a permanent dossier. This decision defines a system design objective; it does not establish constitutional or statutory mandate, source access, agency sponsorship, operational authority, technical validation or operational readiness. The next legitimate engineering activity remains a synthetic-only demonstrator evaluated against the acceptance gates above, in parallel with formal legal and institutional feasibility work.
 
-  Continuous analytical engine        Specified at logical capability
-                                      level
+## Version 1.2 change record — 16 December 2026
 
-  Person-of-interest workspace        Specified at logical capability
-                                      level
-
-  Shared evidence and provenance      Specified
-  foundation                          
-
-  Authorization and oversight         Specified as design requirements
-  requirements                        
-
-  Philippine legal authority for each Requires formal legal opinion
-  source                              
-
-  Constitutional establishment        Requires constitutional process
-
-  Agency sponsorship and validation   Not obtained
-
-  Production source access            Not authorized
-
-  Synthetic demonstrator              Proposed; not yet evaluated against
-                                      this specification
-
-  Operational readiness               Not established
-  -----------------------------------------------------------------------
-
-**Decision:** This document completes the conceptual and logical design
-of the three missing Machine capabilities. It does not establish legal
-powers, agency access, sponsorship, technical validation, or operational
-readiness. The next legitimate engineering activity is a synthetic
-demonstrator evaluated against the acceptance gates above, in parallel
-with formal legal and institutional feasibility work.
-
-------------------------------------------------------------------------
+- Adopted the approved **National Intelligence System** mission framing.
+- Clarified the intended long-term model of a constitutionally independent national capability, while expressly leaving constitutional/statutory establishment and institutional sponsorship unestablished.
+- Integrated continuous, multi-agent intelligence operations across the system rather than treating them as unrestricted population monitoring or as an isolated engine.
+- Distinguished discovery of candidate sources from authorization to access or use them.
+- Strengthened separation of duties, anti-capture, independent audit custody and protection against unilateral control by administrators, developers, political actors or hosting institutions.
+- Expanded synthetic acceptance tests for attempts to combine privileged powers, suppress findings or bypass independent review.
+- Preserved v1.1 in Git history and retained the synthetic-only, lawful-access, human-accountability and no-autonomous-enforcement boundaries.
 
 ## Public legal references
 

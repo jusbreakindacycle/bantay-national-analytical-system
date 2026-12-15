@@ -25,11 +25,7 @@ class AuditPersistenceError(RuntimeError):
 
 
 def _utc(value: datetime) -> datetime:
-    return (
-        value.replace(tzinfo=UTC)
-        if value.tzinfo is None
-        else value.astimezone(UTC)
-    )
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
 
 def authorize_and_record(

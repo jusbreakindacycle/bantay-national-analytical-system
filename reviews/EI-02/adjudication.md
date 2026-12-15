@@ -48,3 +48,14 @@ Pending.
 
 ## Disposition
 **Blocked / review incomplete.** This is not a completed adjudication or a security certification.
+
+## Addendum: adjudication status (single-model; not an independent adjudication)
+
+- The adjudicator role was filled by the same single AI model instance that produced the assessment. **This is not independent adjudication and must not be read as approval.** No rubber-stamp is possible here because no second reviewer exists to disagree with.
+- Disposition recorded for this addendum: **Blocked. Conditional acceptance of the synthetic-only slice is a recommendation, not a decision.**
+- Blocking items:
+  1. FK ordering defect on PostgreSQL (verified). Requires an owner decision and a re-review against the new SHA before commit.
+  2. PostgreSQL pytest on the patched candidate has not been run.
+  3. No independent AI reviewer for any of the six seats (see `review-register.md` and the AI Review Board roster).
+  4. No qualified human review.
+- Unresolved disagreements: none recorded, because there is only one reviewer. This is not evidence of agreement.

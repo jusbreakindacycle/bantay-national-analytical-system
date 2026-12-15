@@ -21,3 +21,31 @@ The prior technical review and CI evidence are useful but do not replace the new
 - Date and recorded authorization: Pending.
 
 Do not pre-fill this record with an AI-selected owner decision. The owner must make the decision after receiving the completed seven-question assessment.
+
+## Addendum: owner decision brief (EI-02) — decision not yet made
+
+**Status: owner decision required. Nothing here is an approval.**
+
+**What the owner is deciding:** whether EI-02 (PR #2, synthetic-only authorization and audit slice) may be merged, and under what conditions.
+
+**Facts verified:**
+- CI is green on the reviewed commit.
+- On PostgreSQL 16 with the production session factory, the real API call fails closed (HTTP 503). The fix is a one-line flush, verified in scratch only.
+- A superuser or a forger with insert privileges can rewrite the audit chain without internal detection.
+
+**Options:**
+
+| Option | What it means | Consequence | Recommendation |
+|---|---|---|---|
+| A. Hold | Do not merge; fix the FK defect and run PostgreSQL pytest first | Slower; EI-03 stays blocked | Recommended first step |
+| B. Conditional acceptance, synthetic only | Merge the slice after the FK fix, with documents stating it is not audit custody and listing the conditions in `reviews/EI-02/adjudication.md` | Allows EI-03 to start; the limits must be carried in every document | Recommended after the fix and a human review |
+| C. Reject | Close the slice and rework the design | Largest delay | Not recommended unless the owner wants external anchoring first |
+
+**Consequences:** any option that merges without a human reviewer is not a human approval. Options B and C need a time-limited human-review exception if no qualified reviewer is available (see below).
+
+**Exact actions for the owner (if option A or B is chosen):**
+1. Authorize a commit of the `session.flush()` fix to the EI-02 branch (commit only after a plan review).
+2. Authorize a re-review against the new SHA.
+3. Name a qualified human reviewer, or approve a time-limited exception (see the exception options in `owner-decision.md` of PR #5 scope and this file's conditions).
+
+**Owner decision (to be filled by owner only):** ______ Date: ______

@@ -45,3 +45,13 @@ All destructive DBA tests must run only against disposable synthetic databases o
 
 ## 7. Acceptance rule
 No merge recommendation until all four reports and adjudication exist, Critical/High findings are resolved, Medium findings are remediated or explicitly accepted by the owner, the seven questions are answered, and required human review is satisfied. CI passing alone is insufficient.
+
+## Addendum: evidence-preservation record (single-model, not independent)
+
+- Reviewed commit: dc7efa38361e076c4129d23672514da070d946408cf38889afa4839b9e43c6f2 (EI-02 branch, PR #2 head).
+- Reviewer: one AI model instance (Claude Haiku 5.5). **Not independent.** Not human review. Not owner approval.
+- CI on the reviewed commit (verified): Backend quality and PostgreSQL migration: success; Frontend quality and browser boundary tests: success; Secret scanning: success.
+- Migration verified on a fresh PostgreSQL 16.15 database with `alembic upgrade head` (revision `0001_synthetic_auth`). Verified objects: 7 tables; triggers `policy_decisions_append_only` and `audit_events_append_only` (BEFORE UPDATE OR DELETE); function `bantay_reject_immutable_change()`; UNIQUE(sequence); foreign key from audit_events to policy_decisions; CHECK constraints requiring `is_synthetic = true`; `audit_chain_head` seeded with GENESIS hash.
+- Source of the full seven-question answers: scratchpad `EI02_single_model_assessment.md` (copied into `EI-02/*` review files as labeled sections).
+- Experiment data: scratchpad `exp2_results.json` (28 scenario rows, migrated schema, through the real application code path on a patched copy) and `dba_results.json` (20 rows, reconstructed schema).
+- Not included in the package: the candidate FK fix (not committed to the EI-02 branch).

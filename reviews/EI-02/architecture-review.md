@@ -25,3 +25,15 @@ No findings entered. This is a pending template, not a passed review.
 
 ## Required output
 Record findings using the schema in `governance/independent-review-protocol.md`, with exact code references, reproduction/evidence, severity, confidence and remediation.
+
+## Addendum: architecture observations (single-model, not independent)
+
+**Label: single-model evidence. Not an independent finding.**
+
+1. **Atomicity design.** `authorize_and_record` adds the policy decision and the audit event in one transaction and rolls both back if the audit write fails (fail-closed). Verified in code at `backend/src/bantay/authorization/service.py`.
+2. **Ordering defect (verified on PostgreSQL).** The production session factory uses `autoflush=False`. The decision is not flushed before the audit event is inserted, so PostgreSQL raises a foreign-key violation (`audit_events_policy_decision_id_fkey`). The error is wrapped as `AuditPersistenceError`. Real call `POST /api/v1/synthetic/records/access` returned HTTP 503 with 0 decisions and 0 events. The system fails closed, but the feature does not work on PostgreSQL with the production factory.
+3. **Why CI did not catch it.** The PostgreSQL test uses a `Session` with default autoflush, and the SQLite API tests do not exercise the foreign key. The gap is in the test harness, not only in the service code.
+4. **Candidate fix (scratch only).** Insert `session.flush()` after `session.add(decision)`. Verified: patched API on PostgreSQL returned HTTP 200 with 1 decision and 1 event; SQLite suite 37 passed, 1 skipped. **Not verified:** the PostgreSQL pytest suite on the patched copy has not been run.
+5. **Scope.** The architecture is a synthetic-only demonstrator with a single database. It has no external anchor and no separation between migration and runtime privileges in the repository.
+
+**Unresolved:** whether the FK fix belongs in EI-02 or in a follow-up, and whether an independent architecture reviewer agrees with items 2 to 4.

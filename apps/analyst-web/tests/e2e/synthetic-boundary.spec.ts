@@ -17,7 +17,9 @@ test("analyst shell clearly identifies the synthetic-only boundary", async ({ pa
   ).toBeVisible();
   await expect(page.getByText("SYNTHETIC ONLY · NOT OPERATIONAL")).toBeVisible();
   await expect(
-    page.getByText("No live government, commercial, personal, or restricted source is connected."),
+    page.getByText(
+      "No live government, commercial, personal, or restricted source is connected.",
+    ),
   ).toBeVisible();
 });
 

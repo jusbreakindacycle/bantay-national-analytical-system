@@ -603,3 +603,84 @@ Do not work around a stop condition by renaming the feature, moving it to anothe
 ## 17. Current status
 
 This document establishes the engineering baseline; it is not proof that any implementation, operational agent, source integration or acceptance gate is complete. Implementation status and evidence must be reported from the current GitHub issues, pull requests, commits and CI runs. No capability may be described as implemented until code and test evidence demonstrate it. The repository remains synthetic-only and non-operational unless the governing specification and a separately approved change process explicitly authorize a later phase.
+
+## 18. Independent AI engineering assurance
+
+### 18.1 Purpose and status
+BANTAY uses an Independent AI Review Board as a supplemental engineering-assurance function, separate from implementation agents. It challenges design and implementation claims, examines evidence, performs adversarial verification and records dissent. It does not confer legal authority, institutional independence, human approval or production certification. AI review never silently substitutes for a human review explicitly required by this authority, applicable policy or law.
+
+### 18.2 Six role model
+The workflow has six role slots:
+1. **Implementation agent** — implements the approved issue and supplies a frozen review package. It is not a reviewer and cannot approve its own work.
+2. **Architecture reviewer** — examines requirements traceability, domain boundaries, design integrity, failure modes, maintainability and unintended scope.
+3. **Application security reviewer** — performs threat modeling and tests authentication, authorization, trust boundaries, input handling, privilege escalation, isolation, secrets and fail-closed behavior.
+4. **Database, audit and evidence-integrity reviewer** — examines transactionality, migrations, constraints, triggers, audit sequence/hash logic, custody, backup/restore, privileged access and evidentiary limitations.
+5. **Adversarial verification reviewer** — independently attempts to falsify claims, reproduce defects and exercise abuse cases, including hostile administrator scenarios in disposable synthetic environments.
+6. **Review adjudicator** — compares sealed first-pass reports, preserves disagreement, checks evidence quality, requests targeted follow-up and issues a consolidated disposition. The adjudicator must not be the implementation agent or any first-pass reviewer for that case.
+
+The project owner is the decision authority, not a seventh AI role. A qualified human reviewer remains required wherever existing rules require one.
+
+### 18.3 Independence requirements
+- Freeze the exact PR head SHA, base SHA, diff, requirements, threat model, test evidence and environment description before review.
+- Give each first-pass reviewer the same authoritative review package, but do not reveal other reviewers' conclusions until their initial reports are submitted.
+- Assign distinct review mandates and require each reviewer to state assumptions, sources, methods, limitations and confidence.
+- Prefer different model families and providers. Different product names, prompts or sessions alone do not prove independence.
+- Record provider, product, model/version when exposed, date, configuration, tools, prompt/template version and reviewer role.
+- Do not share secrets, credentials, live operational data or unrestricted repository write access with reviewers. Use least-privilege read-only access and synthetic fixtures.
+- Reviewers cannot edit the implementation, change acceptance criteria, approve their own remediation, merge PRs or alter review records.
+- A reviewer may use tools only within an approved, logged, bounded scope. Any dynamic/security testing must use a disposable synthetic environment with explicit authorization.
+- Preserve all initial reports and dissent; never replace an unfavorable report with a later favorable one.
+
+### 18.4 Evidence-Based Assurance Assessment
+For every material review, the adjudicator must answer all seven owner-inspection questions. This is an AI-generated assurance assessment, not a checklist handed to the owner without answers:
+1. **What actually changed?** Summarize behavior and non-behavior, with exact diff/code references.
+2. **Where is the proof?** Link tests, commands, CI run/job IDs, outputs and reproducible evidence. Distinguish source evidence from reviewer inference.
+3. **What did not get tested?** Enumerate untested paths, environment limits, assumptions and coverage gaps.
+4. **Do reviewers disagree?** Show each material disagreement, evidence on both sides, resolution status and unresolved dissent.
+5. **What is the worst plausible failure?** Explain credible technical, security, privacy, rights, integrity and operational consequences without exaggerating unverified attacks.
+6. **What happens if we do nothing?** Compare delay, exposure, dependency and safer deferral consequences.
+7. **Why is this the recommended decision?** State the verdict, rationale, confidence, residual risk and conditions that would change the recommendation.
+
+Every answer must include evidence references, confidence, unknowns and a plain-language explanation. The owner may ask follow-up questions; the AI must not pressure the owner or disguise a decision as a technical inevitability.
+
+### 18.5 Required assurance methods
+Use the methods appropriate to the change:
+- Requirements and architecture review.
+- Threat modeling and attack-path analysis.
+- Security control validation.
+- Adversarial testing / abuse-case testing.
+- Database and audit-integrity testing.
+- Independent reproduction and regression testing.
+- AI output evaluation where models or agents change.
+- Evidence-based assurance assessment and recorded adjudication.
+
+These methods are related but not interchangeable. A passing test suite is not proof that all threats are mitigated.
+
+### 18.6 Privileged database administrator audit-attack validation
+For audit/evidence changes, create a threat-modelled test matrix covering, where technically applicable:
+- UPDATE of an existing audit event.
+- DELETE of an event.
+- Reordering or sequence manipulation.
+- Replacement/substitution of an event or payload.
+- Modification of chain links, hashes or chain-head metadata.
+- Trigger disabling or alteration.
+- Direct writes that bypass the application service.
+- Privilege escalation, ownership changes and role abuse.
+- Backup/restore substitution, rollback or fork scenarios.
+- Log/replica/host-level tampering and interference with external custody.
+
+For each scenario record: attacker privilege assumed; preconditions; exact controlled test; expected control; observed result; evidence; detection/alert behavior; recovery implications; and residual risk. Execute destructive scenarios only against disposable synthetic databases or snapshots, never production or shared environments. Do not provide a claim of tamper-proofness based only on ordinary application-role tests. Explicitly state what a database superuser, host administrator, cloud control-plane administrator or compromised key custodian may still be able to do. Where independent external custody, WORM storage, signed checkpoints or key separation are absent, say so.
+
+### 18.7 Findings and disposition
+Classify findings as Critical, High, Medium, Low or Informational, with rationale, exploitability, impact, confidence and affected requirement. Critical and High unresolved findings block acceptance. Medium findings require remediation or explicit risk acceptance by the authorized human decision-maker; an AI cannot accept risk on the owner's behalf. Low and Informational findings are tracked and may be deferred with rationale. Unknown is not equivalent to pass.
+
+The adjudicator's dispositions are: Accept for next gate; Accept with explicitly bounded conditions; Remediate and resubmit; Reject/redesign; or Defer/blocked. These dispositions do not override mandatory human approval or merge protections.
+
+### 18.8 Six role product/provider selection
+The six roles are functional seats, not a mandate to buy six subscriptions or use six separate vendors. The implementation seat may use the project's approved coding agent (currently Codex). Reviewer seats should be evaluated across distinct provider/model families where feasible. Before selecting products, compare code/diff comprehension, security reasoning, reproducibility, tool restrictions, privacy/data retention, enterprise controls, auditability, cost, rate limits and availability. Record exact product/provider/model versions and a benchmark result. Do not claim provider independence until the selected configuration is documented and tested. The adjudicator must be separate from the implementation and first-pass reviewer seats for the case.
+
+### 18.9 Human decision and exception boundary
+AI reports are advisory evidence. The project owner decides product direction and explicitly accepts or rejects residual project risks within their authority. Human review required by this document remains mandatory. If no qualified human reviewer is available, keep the affected change blocked or prepare a specific, time-bounded exception proposal for explicit owner consideration; do not self-authorize or silently waive the requirement. Any exception must state scope, reason, compensating controls, residual risk, expiry, review trigger and the requirement it cannot waive. Legal, rights, institutional or statutory approvals cannot be replaced by this engineering exception.
+
+### 18.10 EI-02 initial case
+EI-02 is the first case for this review process. Its case folder must distinguish existing evidence already verified from new independent review work not yet performed. Do not backdate reviews, invent provider identities, claim an external reviewer exists, or label the case accepted before all required gates are met.

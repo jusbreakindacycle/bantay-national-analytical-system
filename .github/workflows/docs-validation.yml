@@ -18,9 +18,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Check out repository without persisted credentials
-        uses: actions/checkout@v4
+      - name: Check out PR head branch without persisted credentials
+        # Checks out the branch by name, not the synthetic refs/pull/N/merge
+        # commit, which failed to fetch twice on this repository (run 49624682508).
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          ref: ${{ github.head_ref || github.ref_name }}
           persist-credentials: false
 
       - name: Validate governance documentation

@@ -178,6 +178,25 @@ When a test or implementation fails:
 
 For data migrations, use a backup/restore or disposable synthetic database to validate recovery. Never experiment on production data.
 
+### 9.1 Bounded CI failure recovery
+
+Use this sequence for every CI failure. The coordinator must keep a written count of repair cycles and transient reruns for the current root cause and head SHA.
+
+1. Bind the failure to the exact PR, branch, head SHA, workflow run ID and job ID.
+2. Read the failed job's log and identify the first failing step, exact command, exit code and affected file/test. Record downstream steps skipped by fail-fast behavior.
+3. Classify the cause before acting: deterministic code/test/configuration, transient infrastructure/provider, dependency/toolchain, environment, or unresolved requirement/architecture.
+4. Inspect the implicated file and configuration. Do not repeatedly fetch unchanged logs or re-open unrelated parts of the repository.
+5. For deterministic failures, do not retry unchanged. Make one root-cause correction only; avoid unrelated cleanup and speculative refactors.
+6. Run the exact failing command locally with the pinned toolchain where feasible. Then run targeted regression tests before committing.
+7. Push one coherent repair and inspect only the workflow run for the new head SHA.
+8. For a demonstrably transient failure, allow at most two no-change retries, and at most one rerun of the failed job per head SHA. Never rerun the whole workflow when only one job failed.
+9. Allow at most three repair cycles for one root cause. If two justified corrections fail, or the three-cycle budget is exhausted, stop and request a focused human decision or environment intervention. Never weaken or disable a gate to proceed.
+10. Poll at most every 30 seconds and no more than 10 times or 15 minutes, whichever comes first. If the run remains active, record its URL and state, stop waiting, and resume only after a later event or explicit continuation.
+11. Treat skipped checks as unverified. A PR is not ready until all required checks for its current head SHA have completed successfully and the diff/acceptance review is complete.
+12. Once all gates pass, complete the review and proceed to the next approved task without cosmetic rework.
+
+A recovery report must include PR/head SHA, workflow/job/step, root cause and evidence, repair commit, exact pass/fail/skipped/pending gates, retry budget consumed, PR readiness and one next action. Green CI is not a substitute for independent security review.
+
 ## 10. Synthetic data and scenario discipline
 
 During the demonstrator phase:

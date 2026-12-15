@@ -1,0 +1,61 @@
+{
+  "required_files": [
+    "BANTAY_MACHINE_CAPABILITY_SPEC_v1.1_2026-12-14.md",
+    "AGENTS.md",
+    "SKILL.md"
+  ],
+  "allowed_root_markdown": [
+    "BANTAY_MACHINE_CAPABILITY_SPEC_v1.1_2026-12-14.md",
+    "AGENTS.md",
+    "SKILL.md"
+  ],
+  "required_headings": {
+    "AGENTS.md": [
+      "## 15. CI failure recovery and execution control",
+      "### 15.3 Bounded repair budget",
+      "### 15.4 CI monitoring limits",
+      "## 16. Stop conditions",
+      "## 17. Current status"
+    ],
+    "SKILL.md": [
+      "### 9.1 Bounded CI failure recovery"
+    ]
+  },
+  "consistency_invariants": [
+    {
+      "id": "repair-cycle-maximum",
+      "patterns": {
+        "AGENTS.md": "three repair cycles",
+        "SKILL.md": "three repair cycles"
+      }
+    },
+    {
+      "id": "transient-retry-limit",
+      "patterns": {
+        "AGENTS.md": "retried at most twice without a code change",
+        "SKILL.md": "at most two no-change retries"
+      }
+    },
+    {
+      "id": "monitoring-budget",
+      "patterns": {
+        "AGENTS.md": "10 checks or 15 minutes",
+        "SKILL.md": "10 times or 15 minutes"
+      }
+    },
+    {
+      "id": "poll-interval",
+      "patterns": {
+        "AGENTS.md": "once every 30 seconds",
+        "SKILL.md": "every 30 seconds"
+      }
+    }
+  ],
+  "forbidden_patterns": [
+    {
+      "id": "stale-ei01-next-activity",
+      "files": ["AGENTS.md", "SKILL.md"],
+      "pattern": "approval/scaffold is the next activity"
+    }
+  ]
+}

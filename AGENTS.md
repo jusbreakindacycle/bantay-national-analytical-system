@@ -529,7 +529,62 @@ A change is done only when:
 - CI is green and a reviewer approves.
 - Known limitations and residual risks are explicit.
 
-## 15. Stop conditions
+## 15. CI failure recovery and execution control
+
+This protocol governs coding agents and CI-monitoring agents. It is mandatory for every pull request and workflow failure. It supplements, and does not replace, the Definition of Done or stop conditions.
+
+### 15.1 Single-owner execution
+- One coordinating coding agent owns the task plan, branch mutations, CI interpretation and final report.
+- Do not run competing repair agents against the same branch or files. Parallel work requires disjoint files, explicit ownership and coordinator integration.
+- Never issue concurrent writes to the same file or branch ref. After every write, verify the resulting commit SHA and current branch head before the next mutation.
+- Tie every CI observation to the exact repository, workflow run ID, job ID, head SHA and PR number. Do not treat a result from an older SHA as evidence for the current head.
+
+### 15.2 Failure isolation before repair
+- Identify the first failing step, exact command, exit code, failing file/test and relevant log excerpt.
+- Classify the cause as deterministic code/test/configuration, transient infrastructure/provider, dependency/toolchain, environment, or unresolved requirement/architecture.
+- Read the complete relevant job log once, then inspect only the implicated files/configuration. Do not repeatedly fetch unchanged logs or re-investigate already ruled-out causes.
+- A skipped downstream step is not a passing step. Record which gates did not execute.
+- Never infer a root cause from a red summary badge when job logs are available.
+
+### 15.3 Bounded repair budget
+- A repair cycle consists of: reproduce or verify the failure, make one coherent root-cause correction, run the narrowest relevant local check, commit, and inspect the resulting CI run.
+- Maximum: three repair cycles for one root cause. A deterministic failure must not be retried unchanged.
+- A transient failure may be retried at most twice without a code change, and only after the logs support a transient diagnosis.
+- After a correction, run the exact failing command locally with the repository-pinned toolchain where feasible before pushing. Then run the relevant regression checks.
+- Do not combine unrelated cleanup, dependency upgrades or speculative refactors with a failure correction.
+- If the same failure survives two justified corrections, stop and request a focused human decision or environment intervention. Do not make a third speculative patch.
+- Exhausting the budget is a stop condition, not permission to weaken tests, disable gates, change thresholds or silently redefine acceptance criteria.
+
+### 15.4 CI monitoring limits
+- Monitor only the newest workflow run associated with the current PR head SHA. Ignore superseded runs unless comparing a specific regression.
+- Use event-driven notification where available. If polling is unavoidable, poll no more than once every 30 seconds, for at most 10 checks or 15 minutes, whichever comes first.
+- Do not keep a conversation or agent task alive waiting indefinitely. If the run remains queued/in progress at the limit, record its run URL and state, stop monitoring, and resume only on a later event or explicit continuation.
+- Re-run only the failed job, not the entire workflow, when the failure is demonstrably transient and the head SHA is unchanged. A deterministic failure requires a correction and a new run.
+- Permit at most one transient rerun per affected job per head SHA. A rerun does not count as a repair cycle but must be recorded.
+- Never claim a run passed until its terminal conclusion is success and every required job completed.
+
+### 15.5 Gate sequencing and task progression
+- Fix the earliest failing gate first. Do not spend effort on skipped downstream checks until the earlier gate is green.
+- Once the earliest gate passes, allow the workflow to execute the remaining required gates. Inspect and repair any newly exposed failure under the same budget.
+- A PR is not complete while required checks are skipped, pending, stale for its head SHA, or failing.
+- When all technical gates pass, perform the required diff, migration, authorization, audit/provenance, safety and dependency review. Record limitations and unresolved risks.
+- Move to the next approved task immediately after the current task's acceptance gates are satisfied. Do not reopen completed work for cosmetic improvements without a requirement.
+- Do not merge stacked PRs out of order. Confirm the prerequisite PR is reviewed, green and merged before retargeting/rebasing the dependent PR.
+
+### 15.6 Required recovery report
+For every failed or blocked workflow, report:
+1. PR, branch and exact head SHA.
+2. Workflow run URL, failed job and first failing step.
+3. Root-cause classification and supporting log evidence.
+4. Files changed and repair commit.
+5. Exact local checks and CI gates that passed, failed, skipped or remain pending.
+6. Retry/repair budget consumed and remaining.
+7. Whether the PR is safe to review, must remain draft, or is blocked.
+8. One next action.
+
+Do not describe a formatting-only correction as proof of application correctness. Do not describe green CI as independent security approval.
+
+## 16. Stop conditions
 
 Stop the affected work and escalate if:
 - Legal authority or permitted purpose is unclear.
@@ -545,6 +600,6 @@ Stop the affected work and escalate if:
 
 Do not work around a stop condition by renaming the feature, moving it to another service, using a different agent or weakening the test.
 
-## 16. Current status
+## 17. Current status
 
-This document establishes a proposed engineering baseline, not proof of implementation. No operational agent, source integration, security control or acceptance gate may be described as implemented until code exists and test evidence demonstrates it. The next activity is to review and approve EI-01, then create the minimal repository scaffold and first executable vertical slice.
+This document establishes the engineering baseline; it is not proof that any implementation, operational agent, source integration or acceptance gate is complete. Implementation status and evidence must be reported from the current GitHub issues, pull requests, commits and CI runs. No capability may be described as implemented until code and test evidence demonstrate it. The repository remains synthetic-only and non-operational unless the governing specification and a separately approved change process explicitly authorize a later phase.

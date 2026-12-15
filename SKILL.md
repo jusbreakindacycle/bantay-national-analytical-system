@@ -267,6 +267,47 @@ The first implementation task should be a minimal synthetic-only vertical slice 
 
 Do not start with an LLM agent that can search sources. First prove that the system can enforce boundaries and record what it did.
 
+
+## 15. Independent AI Review Board workflow
+
+For security-sensitive, authorization, identity, evidence, provenance, audit, agent-runtime, model-governance, export or retention changes, use the Independent AI Review Board defined in `AGENTS.md`.
+
+1. Freeze a review package bound to exact PR head/base SHAs, full diff, linked requirements, acceptance criteria, threat model, CI run/job IDs, test artifacts, environment and known limitations.
+2. The implementation agent submits evidence but does not review or adjudicate its own work.
+3. Assign separate architecture, application-security, database/audit-integrity and adversarial-verification reviewer seats.
+4. Conduct independent first-pass reviews before exposing other reports.
+5. Require actionable findings with file/line, requirement, scenario, reproducibility, impact, severity, confidence and remediation.
+6. Preserve disagreement and negative findings. Do not majority-vote away a credible Critical/High issue.
+7. The adjudicator compares evidence, asks for bounded follow-up and creates the consolidated report. It cannot be the implementer or a first-pass reviewer in that case.
+8. Produce the seven-question Evidence-Based Assurance Assessment with actual answers, evidence, unknowns, confidence and a plain-language explanation for the project owner.
+9. Obtain required human review and explicit owner decisions. AI review does not substitute for mandatory human approval.
+10. Record disposition and residual risks. Re-run affected review and tests against the exact remediation SHA; retain original reports.
+
+### 15.1 Adversarial audit-integrity test protocol
+For database/audit changes, design tests from an explicit attacker-capability matrix. Include direct event UPDATE, DELETE, reorder, replacement, hash/chain manipulation, trigger disabling, role/ownership escalation, direct database writes, backup/restore substitution and infrastructure/key-custody compromise where relevant. State the privilege assumptions for each scenario.
+
+Run destructive tests only in disposable synthetic databases/snapshots. Capture commands, environment, expected behavior, observed result, logs and artifacts. Verify both prevention and detection; a blocked write without an alert may still leave an oversight gap. Also document attacks that remain possible outside the tested trust boundary. Do not infer superuser or host-level resistance from tests run as an ordinary application role.
+
+### 15.2 Owner assurance briefing
+The adjudicator must answer all seven questions in the review record:
+1. What actually changed?
+2. Where is the proof?
+3. What did not get tested?
+4. Do reviewers disagree?
+5. What is the worst plausible failure?
+6. What happens if we do nothing?
+7. Why is this the recommended decision?
+
+Answers must cite exact repository/test/CI evidence, distinguish facts from inference, disclose unknowns and confidence, and explain technical consequences in plain language. The owner must never be given an unanswered checklist as a substitute for analysis.
+
+### 15.3 Review independence and product assignment
+Use six functional seats: implementation agent, architecture reviewer, application-security reviewer, database/audit-integrity reviewer, adversarial-verification reviewer and adjudicator. Keep the four first-pass review seats separate from implementation and adjudication. Prefer different providers/model families, but verify independence rather than assuming it from branding. Record provider, product, model/version, configuration, date, prompt version and tools. Use least-privilege read-only reviewer access, no secrets and synthetic data. The adjudicator cannot be a reviewer on the same case.
+
+Product/provider selection is an explicit engineering decision. Benchmark candidates for accuracy on seeded known defects, false negatives, reproducibility, evidence citations, privacy, retention, auditability, security controls, cost and availability. Do not hard-code a vendor into BANTAY's architecture. Model/provider choices must remain replaceable.
+
+### 15.4 Review lifecycle and recovery
+A review is not complete until all reports, disagreements, findings, seven answered questions, owner decisions, human-review status and exact reviewed SHA are recorded. If a new commit changes reviewed code, assess whether the review must be rerun; material changes require a new review against the new SHA. Never reuse an approval for a different diff.
+
 ---
 
 **End of skill.**

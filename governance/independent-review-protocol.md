@@ -29,3 +29,7 @@ Do not use majority vote to erase a credible Critical/High finding. A disagreeme
 
 ## 7. Completion
 A review is complete only when all required reports, answered owner questions, findings, adjudication, owner decision and mandatory human review status are recorded against the same SHA. Any material remediation receives a new SHA and targeted re-review.
+
+
+## 8. Reviewer qualification and ongoing evaluation
+Use `governance/reviewer-performance-evaluation.md` to qualify each reviewer before relying on it for Tier 3 assurance. Evaluate with synthetic seeded defects, clean controls, abstention cases and adversarial cases. Measure false negatives, false positives, severity calibration, evidence validity, reproducibility, coverage, abstention quality, stability and correlated misses. Requalify after material model/provider/prompt/tool changes. A benchmark pass does not certify a reviewer universally and does not replace actual PR review or required human approval.

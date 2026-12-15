@@ -1,0 +1,12 @@
+--- a/backend/src/bantay/authorization/service.py	2026-12-15 11:53:01.000000000 +0800
++++ b/backend/src/bantay/authorization/service.py	2026-12-16 03:34:36.363727579 +0800
+@@ -100,6 +100,9 @@
+     )
+     session.add(decision)
+     try:
++        # Flush the decision first: the session is created with autoflush=False, so the
++        # audit event's foreign key would otherwise be inserted before its decision row.
++        session.flush()
+         append_authorization_event(
+             session,
+             policy_decision_id=decision_id,

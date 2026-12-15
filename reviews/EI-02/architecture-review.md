@@ -37,3 +37,12 @@ Record findings using the schema in `governance/independent-review-protocol.md`,
 5. **Scope.** The architecture is a synthetic-only demonstrator with a single database. It has no external anchor and no separation between migration and runtime privileges in the repository.
 
 **Unresolved:** whether the FK fix belongs in EI-02 or in a follow-up, and whether an independent architecture reviewer agrees with items 2 to 4.
+
+## Addendum 2: test-coverage gap and candidate validation (2026-12-16; single-model, not independent)
+
+**Label: single-model evidence.**
+
+- **Why CI missed the defect.** The existing PostgreSQL test (`test_postgres_append_only.py`) creates its own `Session(engine)`, which has autoflush enabled. The production session factory (`build_session_factory`) uses `autoflush=False`. The test therefore never runs the production path. The SQLite tests do not enforce the foreign key. The architecture gap is that no test runs the service through the production factory on PostgreSQL.
+- **Candidate fix.** One `session.flush()` in `authorize_and_record`. All production-path checks pass on PostgreSQL 16.15 (`reviews/EI-02/integrity-review.md`, Addendum 2). The fix is not committed.
+- **Design observation.** The service writes the decision and the audit event in one transaction, and rolls back both on audit failure. This is the correct atomicity design and is confirmed by the injected-failure tests.
+- **Unresolved.** Whether an independent architecture reviewer agrees. None exists.

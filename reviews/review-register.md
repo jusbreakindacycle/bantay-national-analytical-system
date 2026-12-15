@@ -16,3 +16,14 @@ Do not change a case to Accepted until all mandatory gates are evidenced. Add ne
 | EI-02 — candidate fix (not committed) | `session.flush()` after `session.add(decision)` in `authorize_and_record` | Tier 3 | Scratch-only verification (SQLite suite 37 passed, 1 skipped; patched API on PostgreSQL returned HTTP 200). PostgreSQL pytest on the patched copy not yet run | Not applicable (not on any branch) | Requires owner decision and re-review against the new SHA before any commit |
 
 Labels used in these records: **single-model evidence** (one AI model instance, not independent), **independent finding** (none exists yet), **unverified assumption**, **missing evidence**, **unresolved disagreement** (none recorded because only one reviewer exists; this is not consensus).
+
+## Addendum 2 (2026-12-16): candidate validation, roster and proposal (single-model; not independent)
+
+| Case | Change | Risk tier | Status | Reviewed SHA | Disposition |
+|---|---|---|---|---|---|
+| EI-02 candidate fix | `session.flush()` in `authorize_and_record` | Tier 3 | Validated on PostgreSQL 16.15 in scratch. Not committed. Independent review not done. CI on PostgreSQL 17 not run | Candidate on top of dc7efa3 (not a branch) | Blocked until owner decision and independent human review |
+| EI-02 audit authenticity | Signatures and key custody | Tier 3 | Single-model experiment on signature mechanics. No signing in the repository | Not applicable | Recorded as a limit. Design proposed only |
+| External audit anchoring | Checkpoints, signing, verification, failure handling | Tier 3 | Proposed (design only). Not implemented, not authorized for external services | Not applicable | Proposal awaiting owner decisions in section 10 of the proposal |
+| AI Review Board roster | Six seats and integration assessment | Governance | Recorded: 0 of 6 independent seats operational. Codex, Gemini and Copilot not reachable in this session | `governance/ai-review-board-roster.md` | Vacancies stated; no independent findings claimed |
+
+Earlier rows are unchanged. The EI-02 row above remains **Blocked**.

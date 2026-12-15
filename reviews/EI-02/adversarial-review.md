@@ -38,3 +38,11 @@ No findings entered. This is a pending template, not a passed review.
 - Mitigations observed to work: trigger on UPDATE and DELETE (for non-superuser roles), privilege denial for the app role, UNIQUE(sequence), recomputation for internal inconsistency.
 - Remaining attacks not tested: WAL or backup substitution, DDL event triggers, `policy_decisions` tampering, host-level file access, network attacks, API input fuzzing, and authentication bypass.
 - Reproducibility: scripts are in scratchpad (`exp2_migrated.py`, `dba_experiments.py`). They are not committed to the repository and have not been independently re-run.
+
+## Addendum 2: scope of adversarial work (2026-12-16; single-model, not independent)
+
+**Label: adversarial database testing and application-boundary testing on synthetic data. Not penetration testing. Not an independent adversarial review.**
+
+- Added since Addendum 1: production-path abuse tests (rollback, FK, duplicate, concurrency) on PostgreSQL; function-boundary abuse by the least-privilege role; signature-scenario experiment (`reviews/EI-02/evidence/authenticity_experiment.py`).
+- Attacks that succeed under the modeled capabilities, recorded as undetected or unprevented: whole-chain rebuild by a privileged role (B5, F2, F4); forged events by owner or application role (D1, D2); allow recorded against a denied decision through the function (T4); unknown actor recorded through the function (T5).
+- Not attempted: network attacks, API input fuzzing, authentication bypass, backup substitution, WAL tampering, host file access. These remain untested and are not claimed.

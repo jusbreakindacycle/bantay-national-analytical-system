@@ -56,6 +56,6 @@ Pending.
 - Blocking items:
   1. FK ordering defect on PostgreSQL (verified). Requires an owner decision and a re-review against the new SHA before commit.
   2. PostgreSQL pytest on the patched candidate has not been run.
-  3. No independent AI reviewer for any of the six seats (see `review-register.md` and the AI Review Board roster).
+  3. No independent AI reviewer for any of the six seats (see `governance/ai-review-board-roster.md`).
   4. No qualified human review.
 - Unresolved disagreements: none recorded, because there is only one reviewer. This is not evidence of agreement.

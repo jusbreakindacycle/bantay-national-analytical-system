@@ -49,3 +49,28 @@ Do not pre-fill this record with an AI-selected owner decision. The owner must m
 3. Name a qualified human reviewer, or approve a time-limited, narrowly scoped human-review exception. No exception has been drafted for signature yet.
 
 **Owner decision (to be filled by owner only):** ______ Date: ______
+
+## Addendum 2: owner decisions received (2026-12-16)
+
+| Decision | Owner choice | What it authorizes | What it does not |
+|---|---|---|---|
+| 1. EI-02 PostgreSQL defect | A: validate the scratch candidate fix | Running the complete PostgreSQL and integration test suites against the scratch candidate | Committing the fix, merging, or changing the EI-02 branch |
+| 2. Human review | C: keep PR #5 and EI-02 blocked until an independent human review is available | Nothing new | No human-review exception is authorized |
+| 3. External anchoring | A: adopt the architecture as a design proposal | The written design in `reviews/EI-02/external-anchoring-proposal.md` | Any implementation, external service, credential, deployment, or recurring cost |
+
+### Current status of EI-02 after decision 1
+
+- Candidate validated on PostgreSQL 16.15 (see `reviews/EI-02/integrity-review.md`, Addendum 2). Production-path tests: 7 of 7 pass on the candidate and 4 of 7 fail on the unpatched code, all from the same defect.
+- The candidate is **not committed**. The EI-02 branch is unchanged at `dc7efa3`.
+- CI on PostgreSQL 17 has not run the candidate.
+- No independent reviewer, human reviewer, or owner approval exists for the candidate.
+
+### Decision needed before any merge (not yet requested)
+
+The owner will need to choose, after an independent human review is available:
+1. Whether to authorize committing the candidate to the EI-02 branch.
+2. Whether the EI-02 limits (no audit custody; the application connects as the table owner; no authenticity) are acceptable for a synthetic-only slice, with the documentation conditions in `reviews/EI-02/adjudication.md`.
+
+Human review is required before merge. No exception has been drafted.
+
+**Owner decision (to be filled by owner only):** ______ Date: ______

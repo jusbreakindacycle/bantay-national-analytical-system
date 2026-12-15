@@ -55,3 +55,9 @@ No merge recommendation until all four reports and adjudication exist, Critical/
 - Source of the full seven-question answers: scratchpad `EI02_single_model_assessment.md` (copied into `EI-02/*` review files as labeled sections).
 - Experiment data: scratchpad `exp2_results.json` (28 scenario rows, migrated schema, through the real application code path on a patched copy) and `dba_results.json` (20 rows, reconstructed schema).
 - Not included in the package: the candidate FK fix (not committed to the EI-02 branch).
+
+## Addendum 2 (2026-12-16): package status
+
+- Candidate validation results, authenticity findings and the anchoring proposal are recorded in the review files listed in `reviews/review-register.md` (Addendum 2).
+- Evidence files and checksums: `reviews/EI-02/evidence/` with `SHA256SUMS`.
+- PR #2 technical review (owner's account, commit `dc7efa3`) did not test the production PostgreSQL path. Its provider is not recorded. It is not counted as an AI seat (see `governance/ai-review-board-roster.md`).

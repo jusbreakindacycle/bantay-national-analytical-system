@@ -1,0 +1,95 @@
+FF...FF                                                                  [100%]
+=================================== FAILURES ===================================
+_________ test_api_allowed_creates_exactly_one_decision_and_one_event __________
+
+client = <starlette.testclient.TestClient object at 0x7f7b83098590>
+factory = sessionmaker(class_='Session', bind=Engine(postgresql+psycopg://bantay:***@127.0.0.1:55432/ei02_unpatched), autoflush=False, expire_on_commit=False)
+
+    def test_api_allowed_creates_exactly_one_decision_and_one_event(client, factory):
+        before = counts(factory)
+        r = client.post("/api/v1/synthetic/records/access", json=BODY, headers=ACTOR)
+>       assert r.status_code == 200, r.text
+E       AssertionError: {"detail":"Authorization audit is unavailable; the operation was not performed."}
+E       assert 503 == 200
+E        +  where 503 = <Response [503 Service Unavailable]>.status_code
+
+tests/test_zz_candidate_validation.py:66: AssertionError
+___ test_api_denied_records_one_decision_and_one_event_and_no_record_content ___
+
+client = <starlette.testclient.TestClient object at 0x7f7b82f5df90>
+factory = sessionmaker(class_='Session', bind=Engine(postgresql+psycopg://bantay:***@127.0.0.1:55432/ei02_unpatched), autoflush=False, expire_on_commit=False)
+
+    def test_api_denied_records_one_decision_and_one_event_and_no_record_content(client, factory):
+        before = counts(factory)
+        r = client.post("/api/v1/synthetic/records/access", json=BODY)  # no actor header
+>       assert r.status_code == 403
+E       assert 503 == 403
+E        +  where 503 = <Response [503 Service Unavailable]>.status_code
+
+tests/test_zz_candidate_validation.py:81: AssertionError
+_____________ test_repeated_api_calls_produce_no_duplicate_events ______________
+
+client = <starlette.testclient.TestClient object at 0x7f7b82f2f360>
+factory = sessionmaker(class_='Session', bind=Engine(postgresql+psycopg://bantay:***@127.0.0.1:55432/ei02_unpatched), autoflush=False, expire_on_commit=False)
+
+    def test_repeated_api_calls_produce_no_duplicate_events(client, factory):
+        before = counts(factory)
+        for _ in range(5):
+>           assert client.post("/api/v1/synthetic/records/access", json=BODY, headers=ACTOR).status_code == 200
+E           AssertionError: assert 503 == 200
+E            +  where 503 = <Response [503 Service Unavailable]>.status_code
+E            +    where <Response [503 Service Unavailable]> = post('/api/v1/synthetic/records/access', json={'matter_id': 'SYN-MATTER-001', 'record_id': 'SYN-RECORD-001', 'purpose_code': 'SYNTHETIC_PROCUREMENT_INTEGRITY_REVIEW', 'legal_basis_reference': 'SYNTHETIC_AUTHORITY_REFERENCE_ONLY'}, headers={'X-Synthetic-Actor': 'synthetic-analyst-001'})
+E            +      where post = <starlette.testclient.TestClient object at 0x7f7b82f2f360>.post
+
+tests/test_zz_candidate_validation.py:140: AssertionError
+_____________ test_chain_verifies_after_api_and_concurrent_writes ______________
+
+factory = sessionmaker(class_='Session', bind=Engine(postgresql+psycopg://bantay:***@127.0.0.1:55432/ei02_unpatched), autoflush=False, expire_on_commit=False)
+
+    def test_chain_verifies_after_api_and_concurrent_writes(factory):
+        errors: list[BaseException] = []
+        results: list[bool] = []
+    
+        def worker():
+            try:
+                for _ in range(10):
+                    with factory() as s:
+                        authorize_and_record(
+                            s,
+                            environment="synthetic",
+                            actor_id="synthetic-analyst-001",
+                            matter_id="SYN-MATTER-001",
+                            resource_id="SYN-RECORD-001",
+                            purpose_code=PURPOSE,
+                            legal_basis_reference=LEGAL_BASIS,
+                            correlation_id="concurrency",
+                        )
+            except BaseException as exc:  # noqa: BLE001 - record every failure
+                errors.append(exc)
+    
+        before = counts(factory)
+        threads = [threading.Thread(target=worker) for _ in range(4)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        after = counts(factory)
+>       assert errors == []
+E       AssertionError: assert [AuditPersist... committed.')] == []
+E         
+E         Left contains 4 more items, first extra item: AuditPersistenceError('Policy decision and audit event were not committed.')
+E         Use -v to get more diff
+
+tests/test_zz_candidate_validation.py:180: AssertionError
+=============================== warnings summary ===============================
+../../venv313/lib/python3.13/site-packages/fastapi/testclient.py:1
+  /tmp/claude-0/-home-claude/e428d967-677f-5206-b670-0e914d2f206d/scratchpad/venv313/lib/python3.13/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_zz_candidate_validation.py::test_api_allowed_creates_exactly_one_decision_and_one_event
+FAILED tests/test_zz_candidate_validation.py::test_api_denied_records_one_decision_and_one_event_and_no_record_content
+FAILED tests/test_zz_candidate_validation.py::test_repeated_api_calls_produce_no_duplicate_events
+FAILED tests/test_zz_candidate_validation.py::test_chain_verifies_after_api_and_concurrent_writes
+4 failed, 3 passed, 1 warning in 0.37s

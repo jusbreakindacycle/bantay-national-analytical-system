@@ -1,0 +1,22 @@
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+================================ tests coverage ================================
+_______________ coverage: platform linux, python 3.13.18-final-0 _______________
+
+Name                                   Stmts   Miss  Cover   Missing
+--------------------------------------------------------------------
+src/bantay/__init__.py                     1      0   100%
+src/bantay/api/__init__.py                 0      0   100%
+src/bantay/api/main.py                    63      3    95%   71-72, 136
+src/bantay/audit/__init__.py               0      0   100%
+src/bantay/audit/ledger.py                45      2    96%   122, 128
+src/bantay/authorization/__init__.py       0      0   100%
+src/bantay/authorization/policy.py        51      1    98%   59
+src/bantay/authorization/service.py       29      0   100%
+src/bantay/config.py                      13      0   100%
+src/bantay/database.py                    17      5    71%   15-17, 26-27
+src/bantay/models.py                      71      0   100%
+src/bantay/synthetic/__init__.py           0      0   100%
+src/bantay/synthetic/seed.py              36      8    78%   93-99, 103-104
+--------------------------------------------------------------------
+TOTAL                                    326     19    94%
+45 passed, 1 warning in 1.73s

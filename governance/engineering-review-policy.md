@@ -58,3 +58,7 @@ The six seats are functional roles, not six mandatory subscriptions. Evaluate ca
 
 ## 12. Records
 Preserve review package, initial reports, findings, disagreements, adjudication, owner decision, human-review evidence, remediation links and exact reviewed SHA. A material change to the diff requires review against the new SHA.
+
+
+## 13. Reviewer performance evaluation
+Reviewer reliability must be measured, not assumed. Apply `governance/reviewer-performance-evaluation.md` to qualify and monitor reviewer seats using versioned synthetic benchmark cases. Track seeded-defect recall/false negatives, precision/false positives, severity calibration, evidence validity, reproducibility, abstention, coverage, stability and correlated misses. Preserve case-level evidence and exact model/configuration metadata. Do not collapse results into a single score or treat benchmark qualification as a substitute for case-specific review or required human approval.

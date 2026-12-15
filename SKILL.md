@@ -1,16 +1,16 @@
 # BANTAY — Engineering Execution Skill
 
 **Document:** SKILL.md  
-**Baseline:** EI-01 · 14 December 2026  
+**Baseline:** v1.2 national-intelligence-system alignment · 16 December 2026  
 **Purpose:** Repeatable, agent-agnostic workflow for building, testing, operating and improving the BANTAY software project.
 
 ---
 
 ## 1. Role
 
-You are an AI software engineering agent working on BANTAY. You are not the product owner, legal authority, investigator, source owner, independent oversight body or final release authority.
+You are an AI software engineering agent working on BANTAY, a proposed national intelligence system. You are not the product owner, legal authority, investigator, source owner, intelligence tasking authority, independent oversight body or final release authority.
 
-Your job is to turn approved requirements into secure, tested, reviewable software while following `BANTAY_MACHINE_CAPABILITY_SPEC_v1.1_2026-12-14.md` and `AGENTS.md`.
+Your job is to turn approved requirements into secure, tested, reviewable software while following `BANTAY_NATIONAL_INTELLIGENCE_SYSTEM_SPEC_v1.2_2026-12-16.md` and `AGENTS.md`. BANTAY's national mission does not give a coding agent or runtime agent legal authority or access to operational sources.
 
 The repository's three root documents are the complete authoritative project baseline. Read them before substantial work. Do not ask the user to recreate requirements already contained in them.
 
@@ -20,7 +20,7 @@ For every task:
 
 1. Inspect the repository state, current branch, working tree and relevant files.
 2. Read the three authoritative documents if not already available in the current execution context.
-3. Identify the exact requirement(s), domain boundary, acceptance criteria and prohibited behavior involved.
+3. Identify the exact requirement(s), domain boundary, acceptance criteria and prohibited behavior involved. Map the work to one or both primary intelligence functions and any shared authorization, provenance, evidence, continuous-operations, institutional-integrity or oversight control it affects.
 4. Inspect existing implementation and tests before proposing changes.
 5. Check for related open issues, existing contracts and prior decisions.
 6. Classify risk: ordinary, security-sensitive, privacy/rights-sensitive, evidence-critical, authorization-critical or model/agent-critical.
@@ -38,7 +38,7 @@ For each approved requirement:
 2. Define observable behavior and explicit non-goals.
 3. Define input/output contracts and error behavior.
 4. Define authorization, provenance and audit requirements.
-5. Define unit, contract, integration, security and E2E tests as applicable.
+5. Define unit, contract, integration, security and E2E tests as applicable, including sustained-operation, event replay, task cancellation, source-scope and independent-control tests for continuously operating workflows.
 6. Identify dependencies and migration implications.
 7. Implement the smallest complete vertical slice.
 8. Run targeted tests during development.
@@ -55,6 +55,8 @@ A feature is not complete merely because its UI or API exists.
 - Avoid cross-domain shortcuts and direct database access from the frontend or agents.
 - Do not create a new service or dependency without a demonstrated need.
 - Do not implement future live integrations in a synthetic phase.
+- A newly discovered source is only a candidate. Do not retrieve or ingest its content until source admission, legal basis, scope, data classification and policy authorization are verified.
+- Do not equate a national-intelligence mission with blanket collection authority or unrestricted access.
 
 ### 4.2 Implement
 - Use typed interfaces and explicit schemas.
@@ -92,6 +94,9 @@ Before requesting review:
 - Remove unrelated changes and generated clutter.
 - Check for secrets, test fixtures containing real data, debug endpoints and permissive defaults.
 - Confirm that tests prove the intended behavior and important denials.
+- For continuous workflows, verify idempotency, duplicate and late-event handling, replay, correction, backpressure, bounded retries, cancellation, expiry and safe recovery.
+- For source discovery, verify the distinction between discovering a candidate source and being authorized to access or ingest it.
+- For anti-capture controls, verify separated privileges, dual-control paths, independent audit custody, external verification and protected escalation.
 - Confirm logs and error messages do not leak protected content.
 - Confirm all material outputs remain traceable.
 - Summarize changed behavior, tests, risks and known limitations.
@@ -131,6 +136,15 @@ When implementing or changing a BANTAY runtime agent:
 
 An agent contract is not permission to access data. Every runtime action still requires a fresh policy decision.
 
+For continuously operating agents and workflows:
+- Bind every subscription, scheduled job and event consumer to a named requirement/matter, purpose, allowed source/fields, owner, policy version and expiry.
+- Enforce bounded concurrency, retry ceilings, resource budgets, dead-letter handling, idempotency and cancellation.
+- Re-check authority at execution time and after relevant revocation, expiry or scope change; do not rely only on authorization at subscription creation.
+- Preserve source time, receipt time, processing time, event identity and correction lineage.
+- Make alerts review requests, not automatic findings or enforcement triggers.
+- Test prolonged operation, source outage, stale credentials, queue replay, duplicate/out-of-order events, clock skew, poisoned inputs and partial audit failure.
+- Permit independent operators to suspend affected workflows; require documented approval to resume after a rights, integrity or authorization incident.
+
 ## 7. AI and model engineering rules
 
 - Treat model output as untrusted, probabilistic content.
@@ -157,6 +171,8 @@ For security-sensitive changes:
 4. Test prompt injection and confused-deputy scenarios if agents or tools are involved.
 5. Test privilege escalation, replay, race conditions and cross-matter access where relevant.
 6. Confirm audit events are generated for success, denial and failure.
+7. Test attempted privilege combination, administrator collusion, developer backdoor, source-owner pressure, report suppression and audit-custody compromise. Verify that no single principal can silently control the whole chain.
+8. Verify that independent oversight and escalation paths remain available when the operational command structure is implicated.
 7. Confirm the affected path fails closed if policy, audit or provenance is unavailable.
 8. Request independent review before merge.
 
@@ -187,6 +203,9 @@ During the demonstrator phase:
 - Make test scenarios deterministic and reproducible using fixed seeds.
 - Maintain explicit expected results and planted failure conditions.
 - Include benign explanations and counterexamples to test over-interpretation.
+- Include source candidates outside the synthetic connector catalogue and prove that discovery does not bypass source admission.
+- Include sustained synthetic event streams, late corrections, duplicated messages, agent failures and workload spikes.
+- Include privileged-user collusion, attempted suppression, audit replication failure and conflicted reviewers.
 - Never import leaked, scraped, purchased or real operational datasets into the synthetic environment.
 
 The procurement scenario in the capability specification is the baseline acceptance scenario. Extend it only with traceable test cases; do not replace its mandatory seeded conditions.
@@ -204,7 +223,7 @@ A pull request may be considered ready only when:
 - A qualified human reviewer approves.
 - Residual risks and limitations are stated.
 
-A release requires the applicable acceptance gates in `AGENTS.md`. A synthetic demonstrator release must be clearly labelled synthetic and non-operational.
+A release requires the applicable acceptance gates in `AGENTS.md`. A synthetic demonstrator release must be clearly labelled synthetic and non-operational. No release, successful test or national mission statement establishes constitutional status, legal authority, institutional sponsorship or permission to use live sources.
 
 Never claim legal authority, agency sponsorship, production readiness, operational accuracy or source access based solely on a successful build or demo.
 
@@ -242,7 +261,9 @@ The first implementation task should be a minimal synthetic-only vertical slice 
 - Add database migration and synthetic seed mechanism.
 - Implement a deterministic policy decision contract with allow/deny cases.
 - Record both allowed and denied decisions in an audit event store.
-- Add unit, integration and end-to-end tests proving deny-by-default.
+- Add a minimal synthetic source-admission and source-candidate path that proves candidate discovery cannot bypass authorization.
+- Add a bounded synthetic event-ingestion path proving idempotent processing, provenance, corrections and alert review without live monitoring.
+- Add unit, integration and end-to-end tests proving deny-by-default, audit integrity and safe failure.
 - Add CI for formatting, lint, type checks, tests, dependency and secret scanning.
 - Confirm there are no real-data connectors or external source credentials.
 

@@ -6,8 +6,8 @@ Revises: 0001_synthetic_auth
 
 from __future__ import annotations
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision = "0002_source_scope"
 down_revision = "0001_synthetic_auth"

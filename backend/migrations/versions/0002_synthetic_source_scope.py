@@ -87,10 +87,19 @@ def upgrade() -> None:
         "synthetic_matters",
         sa.Column("allowed_fields", sa.JSON(), nullable=False, server_default=sa.text("'[]'")),
     )
-    op.execute(
+    update_scope = sa.text(
         "UPDATE synthetic_matters "
-        "SET allowed_source_ids='[\"SYN-SOURCE-001\"]', "
-        'allowed_fields=\\'["record_id","title","content"]\\''
+        "SET allowed_source_ids=:source_ids, allowed_fields=:allowed_fields"
+    ).bindparams(
+        sa.bindparam("source_ids", type_=sa.JSON()),
+        sa.bindparam("allowed_fields", type_=sa.JSON()),
+    )
+    op.get_bind().execute(
+        update_scope,
+        {
+            "source_ids": ["SYN-SOURCE-001"],
+            "allowed_fields": ["record_id", "title", "content"],
+        },
     )
     with op.batch_alter_table("synthetic_records") as batch:
         batch.add_column(sa.Column("source_id", sa.String(length=64), nullable=True))

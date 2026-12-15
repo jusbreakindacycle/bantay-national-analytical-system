@@ -684,3 +684,7 @@ AI reports are advisory evidence. The project owner decides product direction an
 
 ### 18.10 EI-02 initial case
 EI-02 is the first case for this review process. Its case folder must distinguish existing evidence already verified from new independent review work not yet performed. Do not backdate reviews, invent provider identities, claim an external reviewer exists, or label the case accepted before all required gates are met.
+
+
+### 15.5 Reviewer performance qualification
+Reviewer reliability is itself a governed and testable property. Apply `governance/reviewer-performance-evaluation.md` to qualify and monitor the four first-pass reviewer seats and adjudicator. Use versioned synthetic seeded-defect, clean-control, abstention and adversarial benchmark cases. Measure false negatives, false positives, severity calibration, evidence validity, reproducibility, coverage, abstention quality, stability and correlated misses. Do not reduce performance to one opaque score. Reviewers must not see ground truth before first-pass submission. Record exact provider/product/model/configuration/prompt/tools and benchmark SHA. A reviewer that misses seeded Critical defects, fabricates evidence or fails qualification cannot be relied upon for Tier 3 assurance until investigated and requalified. Benchmark qualification does not replace case-specific review or required human approval.

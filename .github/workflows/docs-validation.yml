@@ -1,0 +1,30 @@
+name: BANTAY Documentation Validation
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bantay-docs-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  documentation:
+    name: Documentation validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository without persisted credentials
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Validate governance documentation
+        run: python3 .github/scripts/validate_docs.py --root . --config .github/doc-validation.json
+
+      - name: Run validator self-tests
+        run: python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v

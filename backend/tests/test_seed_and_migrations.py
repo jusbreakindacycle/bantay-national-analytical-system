@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
@@ -58,7 +58,7 @@ def test_alembic_migration_applies_to_clean_sqlite_database(tmp_path, monkeypatc
                     reason_code="authorized",
                     policy_version="1.0.0",
                     correlation_id=str(uuid4()),
-                    decided_at=datetime.now(timezone.utc),
+                    decided_at=datetime.now(UTC),
                 )
             )
             session.commit()

@@ -8,10 +8,15 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: bantay-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   backend:
     name: Backend quality and PostgreSQL migration
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:17-alpine
@@ -84,6 +89,7 @@ jobs:
   frontend:
     name: Frontend quality and browser boundary tests
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout SHA-256 Git repository
         run: |
@@ -129,6 +135,7 @@ jobs:
   secrets:
     name: Secret scanning
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout SHA-256 Git repository history
         run: |
@@ -141,56 +148,3 @@ jobs:
       - uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-  format-export:
-    name: One-time canonical formatter export
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout SHA-256 Git repository
-        run: |
-          set -euo pipefail
-          branch="${GITHUB_HEAD_REF:-${GITHUB_REF_NAME}}"
-          git init --object-format=sha256
-          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
-          git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin "refs/heads/${branch}:refs/remotes/origin/${branch}"
-          git checkout --detach "refs/remotes/origin/${branch}"
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.13"
-      - uses: actions/setup-node@v5
-        with:
-          node-version: "26"
-      - name: Install backend formatter
-        run: python -m pip install ruff
-      - name: Install frontend formatter
-        working-directory: apps/analyst-web
-        run: npm ci --no-audit --no-fund
-      - name: Apply Ruff safe lint fixes and formatter
-        working-directory: backend
-        run: |
-          ruff check --fix src tests migrations
-          python - <<'PY'
-          from pathlib import Path
-          path = Path("src/bantay/synthetic/seed.py")
-          source = path.read_text()
-          source = source.replace(
-              'content="FICTIONAL TEST MATERIAL ONLY. No real person, organization, transaction or government information.",',
-              'content=(\n                "FICTIONAL TEST MATERIAL ONLY. No real person, organization, transaction or government "
-                "information."\n            ),',
-          )
-          path.write_text(source)
-          PY
-          ruff format src tests migrations
-      - name: Apply Prettier formatter
-        working-directory: apps/analyst-web
-        run: npx prettier --write "app/**/*.{ts,tsx,css}" "tests/**/*.{ts,tsx}" "*.json" "*.mjs" "*.ts"
-      - name: Export formatted tracked files
-        run: |
-          set -euo pipefail
-          { git diff --name-only; printf '%s\n' 'apps/analyst-web/package-lock.json'; } | sort -u > /tmp/formatted-files.txt
-          while IFS= read -r file; do
-            [ -n "$file" ] || continue
-            printf 'BANTAY_FORMAT_FILE:%s\n' "$file"
-            base64 -w0 "$file"
-            printf '\nBANTAY_FORMAT_END\n'
-          done < /tmp/formatted-files.txt

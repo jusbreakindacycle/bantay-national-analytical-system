@@ -60,7 +60,7 @@ def create_app(
         allow_headers=["Content-Type", "X-Synthetic-Actor"],
     )
 
-    def get_session() -> Generator[Session, None, None]:
+    def get_session() -> Generator[Session]:
         with factory() as session:
             yield session
 

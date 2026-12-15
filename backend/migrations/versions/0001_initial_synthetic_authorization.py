@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import hashlib
 
-from alembic import op
 import sqlalchemy as sa
+
+from alembic import op
 
 revision = "0001_synthetic_auth"
 down_revision = None

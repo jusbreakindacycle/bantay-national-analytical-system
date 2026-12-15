@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import uuid4
 
 from sqlalchemy import select
@@ -31,9 +31,9 @@ def _payload(
     occurred_at: datetime,
 ) -> dict[str, object]:
     timestamp = (
-        occurred_at.replace(tzinfo=timezone.utc)
+        occurred_at.replace(tzinfo=UTC)
         if occurred_at.tzinfo is None
-        else occurred_at.astimezone(timezone.utc)
+        else occurred_at.astimezone(UTC)
     )
     return {
         "sequence": sequence,
@@ -53,7 +53,7 @@ def _payload(
 
 def _digest(previous_hash: str, payload: dict[str, object]) -> str:
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
-    return hashlib.sha256(f"{previous_hash}:{canonical}".encode("utf-8")).hexdigest()
+    return hashlib.sha256(f"{previous_hash}:{canonical}".encode()).hexdigest()
 
 
 def append_authorization_event(
@@ -74,7 +74,7 @@ def append_authorization_event(
         select(AuditChainHead).where(AuditChainHead.id == 1).with_for_update()
     ).scalar_one()
     sequence = head.last_sequence + 1
-    occurred_at = datetime.now(timezone.utc)
+    occurred_at = datetime.now(UTC)
     event_type = "authorization.allowed" if decision == "allow" else "authorization.denied"
     payload = _payload(
         sequence=sequence,

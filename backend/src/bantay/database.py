@@ -22,6 +22,6 @@ def build_session_factory(engine: Engine) -> sessionmaker[Session]:
     return sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 
-def session_dependency(factory: sessionmaker[Session]) -> Generator[Session, None, None]:
+def session_dependency(factory: sessionmaker[Session]) -> Generator[Session]:
     with factory() as session:
         yield session

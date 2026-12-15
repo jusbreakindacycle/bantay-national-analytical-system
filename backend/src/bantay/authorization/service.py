@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import uuid4
 
-from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from bantay.audit.ledger import append_authorization_event
@@ -27,9 +26,9 @@ class AuditPersistenceError(RuntimeError):
 
 def _utc(value: datetime) -> datetime:
     return (
-        value.replace(tzinfo=timezone.utc)
+        value.replace(tzinfo=UTC)
         if value.tzinfo is None
-        else value.astimezone(timezone.utc)
+        else value.astimezone(UTC)
     )
 
 
@@ -73,7 +72,7 @@ def authorize_and_record(
         if matter
         else None
     )
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     result = evaluate_policy(
         PolicyInput(
             environment=environment,

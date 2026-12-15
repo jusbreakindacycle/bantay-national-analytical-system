@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
@@ -13,7 +13,7 @@ from bantay.authorization.policy import (
 )
 from bantay.synthetic.seed import LEGAL_BASIS, PURPOSE
 
-NOW = datetime(2026, 12, 15, 0, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 15, 0, 0, tzinfo=UTC)
 ACTOR = ActorContext(
     actor_id="synthetic-analyst-001",
     role="analyst",
@@ -28,7 +28,7 @@ MATTER = MatterContext(
     authorized_actor_ids=("synthetic-analyst-001",),
     allowed_actions=("synthetic.record.read",),
     allowed_resource_ids=("SYN-RECORD-001",),
-    expires_at=datetime(2030, 1, 1, tzinfo=timezone.utc),
+    expires_at=datetime(2030, 1, 1, tzinfo=UTC),
     is_synthetic=True,
 )
 
@@ -65,7 +65,7 @@ def test_fully_scoped_synthetic_request_is_allowed() -> None:
         ({"matter": replace(MATTER, is_synthetic=False)}, "matter_not_synthetic"),
         ({"matter": replace(MATTER, status="pending")}, "matter_not_approved"),
         (
-            {"matter": replace(MATTER, expires_at=datetime(2020, 1, 1, tzinfo=timezone.utc))},
+            {"matter": replace(MATTER, expires_at=datetime(2020, 1, 1, tzinfo=UTC))},
             "matter_expired",
         ),
         ({"actor": replace(ACTOR, actor_id="synthetic-analyst-002")}, "actor_not_assigned"),

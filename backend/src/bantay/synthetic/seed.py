@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy.orm import Session
 
@@ -14,7 +14,7 @@ from bantay.models import AuditChainHead, SyntheticActor, SyntheticMatter, Synth
 
 PURPOSE = "SYNTHETIC_PROCUREMENT_INTEGRITY_REVIEW"
 LEGAL_BASIS = "SYNTHETIC_AUTHORITY_REFERENCE_ONLY"
-EXPIRY = datetime(2030, 1, 1, tzinfo=timezone.utc)
+EXPIRY = datetime(2030, 1, 1, tzinfo=UTC)
 
 
 def seed_synthetic_session(session: Session) -> None:
@@ -57,7 +57,7 @@ def seed_synthetic_session(session: Session) -> None:
             authorized_actor_ids=["synthetic-analyst-001"],
             allowed_actions=["synthetic.record.read"],
             allowed_resource_ids=["SYN-RECORD-001"],
-            expires_at=datetime(2020, 1, 1, tzinfo=timezone.utc),
+            expires_at=datetime(2020, 1, 1, tzinfo=UTC),
             is_synthetic=True,
         ),
     ]
@@ -68,7 +68,10 @@ def seed_synthetic_session(session: Session) -> None:
             record_id="SYN-RECORD-001",
             matter_id="SYN-MATTER-001",
             title="Synthetic procurement record A",
-            content="FICTIONAL TEST MATERIAL ONLY. No real person, organization, transaction or government information.",
+            content=(
+                "FICTIONAL TEST MATERIAL ONLY. No real person, organization, "
+                "transaction or government information."
+            ),
             is_synthetic=True,
         ),
         SyntheticRecord(

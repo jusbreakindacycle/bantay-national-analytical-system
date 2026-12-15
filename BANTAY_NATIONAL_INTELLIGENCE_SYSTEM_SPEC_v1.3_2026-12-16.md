@@ -1,4 +1,4 @@
-# BANTAY --- National Intelligence System Specification v1.2
+# BANTAY --- National Intelligence System Specification v1.3
 
 ## National Intelligence Mission, Integrated Discovery, and Institutional Integrity
 
@@ -6,7 +6,7 @@
 **Status:** Proposed national-intelligence system and logical architecture. This document does not
 authorize collection, access, monitoring, investigation, or processing
 of real-world personal data.\
-**Change from v1.1:** Adopts the approved national-intelligence-system mission framing and integrates advanced, continuously operating multi-agent intelligence and institutional-integrity requirements. The v1.1 baseline remains preserved in Git history. Existing constitutional, governance, human-rights, privacy, security, and institutional principles remain in force.
+**Change from v1.2:** Converts the approved Institutional Interference Resistance and Investigation Integrity requirement into an explicit operational-control and verification specification. The v1.2 baseline remains preserved in Git history. All prior mission, rights, privacy, source-authorization, human-accountability and synthetic-only constraints remain in force.
 
 
 
@@ -364,7 +364,7 @@ High-impact findings require a second review path. A second AI model is
 not automatically independent if it shares data, architecture, prompts,
 or failure modes. Preserve dissent and material disagreement.
 
-## 7. Security and anti-capture architecture
+## 7. Security, Institutional Interference Resistance, and Investigation Integrity
 
 BANTAY's intended institutional independence must be protected by technical, operational and external governance controls. Independence does not mean exemption from the Constitution, law, courts, independent oversight or public accountability. No product design can by itself create constitutional independence or confer public powers.
 
@@ -410,9 +410,178 @@ BANTAY's intended institutional independence must be protected by technical, ope
 -   Protected whistleblower and incident channel outside operational
     command.
 
-Tamper-evident records do not defeat collusion, compromised endpoints,
-false source data, or compromised keys. Independent custody, external
-audit, legal accountability, and tested recovery remain necessary.
+### 7.1 Dedicated requirement: Institutional Interference Resistance and Investigation Integrity (IIRI-01)
+
+**Requirement statement**
+
+BANTAY must be engineered so that no single administrator, developer, investigator, agency, political officeholder, source institution, hosting provider or other privileged actor can silently suppress, alter, fabricate, selectively disclose, destroy or improperly redirect material intelligence, evidence, audit history or investigative activity.
+
+Attempts to interfere with an investigation or with BANTAY's own integrity must be detectable, attributable where evidence permits, preserved, independently reviewable and escalated through a protected channel outside the operational chain implicated in the event.
+
+The system must preserve the ability to follow credible evidence through lawful processes while remaining subject to legitimate legal authority, judicial orders, independent oversight and due process. Interference resistance is not authority for BANTAY to defy lawful orders, evade oversight, conceal activity, or autonomously continue an operation after its legal authority expires or is revoked.
+
+The governing principle is:
+
+> No one should be powerful enough to stop BANTAY from following credible evidence. And BANTAY should never be powerful enough to bypass justice itself.
+
+This is a normative requirement. It is not yet an implemented or validated control. Every control below requires an explicit design, implementation evidence, adversarial testing and independent review before it may be marked operational.
+
+### 7.2 Threat model and protected interests
+
+The threat model must include, at minimum:
+
+- A single privileged insider abusing legitimate access.
+- Collusion among administrators, investigators, reviewers, developers or source custodians.
+- Political, organizational, financial or personal pressure intended to redirect, delay, suppress or terminate a matter improperly.
+- An investigated institution attempting to influence source records, evidence custody, tasking, reviewer assignment or report release.
+- A database owner or infrastructure administrator attempting to alter, delete, truncate, replace or conceal records.
+- A developer or supplier introducing a hidden access path, malicious dependency, unsafe model, compromised build or unauthorized production change.
+- A compromised credential, endpoint, signing key, model provider, cloud account, backup administrator or external integration.
+- Selective collection, delayed ingestion, missing source records, altered sequence data, false source assertions or fabricated supporting material.
+- Suppression, rerouting, modification or non-delivery of alerts and independent-review notifications.
+- Poisoning of models, prompts, reference data, evaluation sets, knowledge stores or agent memory.
+- Retaliation, conflicts of interest, reviewer capture or attempted obstruction of protected reporting.
+
+The protected interests include original evidence, evidence metadata and custody history, source and access decisions, intelligence requirements, case state and disposition, analytical outputs, dissent and counter-evidence, model/rule versions, alerts and delivery receipts, audit records, administrative actions, and independent oversight records.
+
+Threat modelling must distinguish prevention, detection, containment, recovery and residual risk. No single cryptographic or administrative control is sufficient against collusion or compromise of all relevant trust domains.
+
+### 7.3 Mandatory control domains
+
+The architecture must define, implement and test the following control domains. Detailed role names and thresholds may be selected through architecture decisions, but the separation outcomes below are mandatory.
+
+#### IIRI-C01 — Separation of duties and privileged authority
+
+- Separate identity administration, source authorization, matter/tasking approval, investigation operations, evidence custody, audit custody, model/rule governance, report release, deployment, backup custody and independent oversight.
+- The application runtime identity must not own evidence-ledger or audit tables and must not possess privileges that allow it to disable, rewrite or remove their protections.
+- No single principal may combine the powers to expand source access, alter or destroy evidence, modify audit history, change analytical rules/models, suppress notifications and approve the resulting disposition.
+- High-impact actions require multi-party authorization by distinct, named roles. The approving, executing and independently reviewing identities must be distinguishable.
+- Privilege assignments must be time-bounded, purpose-bound, periodically recertified and immediately revocable. Emergency access must not grant permanent privilege.
+- A role or service must not approve its own access request, change, evidence amendment, finding, or release.
+- Administrative access must use attributable identities, strong authentication, session recording where proportionate, and monitored privileged workflows.
+
+#### IIRI-C02 — Evidence custody and non-destructive correction
+
+- Preserve the acquired original or a faithful source representation, together with acquisition time, source identity, acquisition method, source-provided identifiers, handler, authority reference, cryptographic digest and custody events.
+- Store originals in a custody domain that ordinary investigators and application-runtime credentials cannot overwrite or delete.
+- Corrections, annotations, translations, redactions, derived extracts and later source updates must be new versioned events linked to the prior item. They must not silently replace the original.
+- Every material access, export, transformation, transfer, redaction, correction, reclassification and disposition must create a traceable custody event.
+- When evidence is quarantined, disputed, corrected, withdrawn by a source, or found unreliable, preserve the history and its effect on prior analytical outputs.
+- A hash or signature is not proof that the underlying assertion is true. The record must distinguish integrity, signer/key provenance, source authenticity, factual correctness and completeness.
+
+#### IIRI-C03 — Independent audit custody and verification
+
+- Maintain append-only, tamper-evident audit records in a security and administrative domain separate from the application and ordinary database owner.
+- Replicate material audit events and evidence manifests to an independently administered custody domain.
+- Use independent signing/key custody where justified. The application must not be able to read or export keys intended to authenticate independent audit or evidence receipts.
+- Generate verifiable receipts for high-impact actions, including source-scope changes, privileged access, evidence custody changes, matter closure/suspension, report suppression, model deployment, retention/destruction and emergency access.
+- Reconcile internal sequence numbers, source sequence/manifests where available, ingestion watermarks, event counts and independent receipts. Missing, delayed, duplicated, reordered or unexplained events must become explicit integrity exceptions.
+- Periodically verify independent copies and checkpoints, and test restoration from them.
+- External anchoring can expose changes to previously anchored checkpoints; it does not prove pre-anchor truth, prevent a compromised signer from signing false content, or prove that a source disclosed every relevant event.
+
+#### IIRI-C04 — Anti-suppression and notification integrity
+
+- Material alerts and interference indicators must have an auditable generation event, policy/rule/model version, evidence references, intended recipient class, delivery attempt and receipt/acknowledgment state.
+- Operational users must not be able to silently delete, downgrade, reroute or mark an alert as delivered without evidence of delivery.
+- High-impact interference indicators must be eligible for protected escalation to an independent oversight or integrity function that is not subordinate to the operational chain implicated in the event.
+- The protected channel must disclose only what is necessary for oversight and must itself enforce recipient authorization, confidentiality, retention and audit.
+- Delivery failure, suppression attempts, unexpected recipient changes, disabled monitors and missing acknowledgments must be independently detectable and escalated according to a documented timetable.
+- A protected escalation must not automatically disclose sensitive case material to the public or to unauthorized persons.
+
+#### IIRI-C05 — Case continuity, disposition and conflict management
+
+- Opening, assigning, reassigning, suspending, closing, reopening, archiving or changing the scope of a material matter requires a recorded actor, reason, authority, timestamp, approval and review/expiry condition.
+- Investigators, reviewers and approving officials must disclose relevant conflicts and recuse when required. Reassignment must be logged and independently reviewable.
+- A matter must not disappear because its assigned investigator, supervisor or agency changes.
+- Where interference is suspected, preserve the matter state, evidence, audit references and pending review. Suspend only the affected unsafe action where possible; do not silently erase or discard the underlying evidence.
+- Closure or suspension must preserve unresolved questions, dissent, exculpatory evidence, unresolved integrity exceptions and the identity of the decision-maker.
+- A lawful order or properly authorized direction to restrict, suspend or close an activity must be obeyed. Where lawful, the order and its effect must be recorded and independently reviewable; sealed or delayed review may be used where notice is lawfully prohibited.
+
+#### IIRI-C06 — Model, agent, rule and knowledge integrity
+
+- Version and identify all models, prompts, policies, rules, tools, agent definitions, retrieval indexes, knowledge stores and evaluation datasets that can materially affect an intelligence output.
+- Material changes require documented purpose, authorization, security/privacy review, evaluation results, deployment identity, rollback plan and an affected-output register.
+- Preserve the exact version/configuration used for each material analytical output so that it can be reproduced or challenged.
+- Prevent runtime agents from changing their own privileges, authorization policies, evaluation thresholds, audit settings or governing mission.
+- Protect against prompt injection, data poisoning, manipulated feedback, compromised tools, retrieval contamination, model drift and malicious dependencies.
+- No agent may delete, suppress or reclassify material contradictory or exculpatory evidence to improve its own performance metrics or satisfy an assigned hypothesis.
+- A material change that invalidates a prior result must trigger traceable reassessment, not silent rewriting.
+
+#### IIRI-C07 — Developer, supply-chain and deployment integrity
+
+- Separate development, review, build, release, production administration, evidence custody and audit custody.
+- Require protected source-control branches, attributable change history, independent review for security-sensitive changes, verified build provenance, dependency inventory and release attestations.
+- Production secrets and evidence/audit keys must not be exposed to ordinary development environments or coding agents.
+- Break-glass support and vendor access must be time-limited, approved, recorded, independently monitored and revoked after use.
+- Production changes must be traceable to reviewed source, approved configuration and a deployable artifact. Rollback must not erase the history of the prior state or associated evidence.
+- Hidden or undocumented access paths, developer backdoors and unreviewed direct database manipulation are prohibited.
+
+#### IIRI-C08 — Independent oversight, protected reporting and recourse
+
+- Provide a protected reporting channel outside ordinary operational command for suspected suppression, coercion, evidence tampering, conflicts, unlawful access and administrator/developer misconduct.
+- The recipient and custody arrangements for that channel must be independently governed and periodically tested.
+- Protect reporter identity and sensitive material according to applicable law, need-to-know access and anti-retaliation procedures.
+- Independent reviewers must have access to original evidence, relevant audit events, model/rule versions, dissent and limitations necessary to reproduce a finding.
+- The investigated institution or operational team must not select, direct or silently remove its own independent reviewer.
+- Complaints, correction requests, appeals, remedies and lawful redress must be traceable without exposing protected information to unauthorized parties.
+
+#### IIRI-C09 — Recovery and continuity under compromise
+
+- Maintain protected, independently administered backups of evidence manifests, audit records, configuration, model/rule registries and recovery metadata.
+- Test restoration and reconciliation, not merely backup creation.
+- Define which functions fail closed, which may continue in a safe read-only or synthetic mode, and which must be suspended when audit custody, source authorization, evidence integrity or protected notification cannot be verified.
+- A failure of the independent audit/notification channel must create a visible integrity incident; it must not be silently treated as a successful operation.
+- Recovery must preserve the compromised state, event history and incident evidence for independent examination.
+
+### 7.4 Operational interference response
+
+When an IIRI control detects or receives a credible indication of interference, BANTAY must:
+
+1. Preserve relevant originals, audit events, access logs, model/rule versions, notification state and custody records.
+2. Identify the affected matters, evidence items, source connectors, users, agents, deployments and time interval.
+3. Contain the specific compromised identity, credential, connector, workflow or administrative path using pre-approved controls.
+4. Avoid destroying evidence, automatically accusing a person, or triggering coercive action.
+5. Notify the designated independent integrity/oversight function through the protected channel and verify delivery.
+6. Mark potentially affected findings as under integrity review; prevent them from being represented as fully verified until reassessed.
+7. Assign an unconflicted independent reviewer and preserve dissent and alternative explanations.
+8. Reconcile independent evidence/audit copies and identify any known gaps or unobservable intervals.
+9. Restore affected functions only after documented authorization, security validation, evidence reconciliation and independent review.
+10. Produce a post-incident report recording scope, impact, uncertainty, corrective actions, unresolved risks and approvals.
+
+Containment must be proportionate. A suspected incident affecting one connector or account must not automatically disable unrelated, safely operating capabilities.
+
+### 7.5 Lawful authority and non-evasion
+
+Interference resistance must not become an excuse for BANTAY to evade lawful oversight or legal process. BANTAY must:
+
+- Comply with valid legal orders through a documented, reviewable process.
+- Preserve the order, verification, scope, executing identity and resulting data/system effects, subject to lawful sealing or notice restrictions.
+- Distinguish a valid legal restriction from an informal, conflicted or unauthorized request.
+- Escalate ambiguous or conflicting authority through competent legal and oversight channels rather than allowing an AI agent to decide the dispute.
+- Never conceal operations from competent oversight, create an unaccountable parallel chain of command, or autonomously retaliate against suspected interferers.
+
+### 7.6 Mandatory verification evidence
+
+Each IIRI control must have:
+
+- A named control owner and independent reviewer.
+- A threat scenario and explicit assumptions.
+- A deterministic enforcement point, not merely an agent instruction.
+- Positive, negative, abuse, collusion and recovery tests.
+- Recorded commands, environment/version, inputs, outputs, exit codes and test artifacts.
+- Evidence that the control is independent of the component or principal it is intended to constrain.
+- Known residual risks and tested failure behavior.
+- A status of proposed, implemented, tested, independently reviewed or approved. These states must not be conflated.
+
+A statement in this specification is not implementation evidence. No IIRI control may be described as operational until its tests and independent review are recorded.
+
+### 7.7 Limitations that must remain explicit
+
+- No system can guarantee that every attempt at interference will be prevented or detected.
+- Collusion across all separated trust domains, compromised source systems before acquisition, compromised signing keys, unobservable source omissions, and coercion outside the technical system may remain undetected.
+- Cryptographic hashes and signatures establish limited integrity/provenance properties; they do not establish that a source assertion is true or that a decision is legally correct.
+- External checkpoints detect certain later changes and omissions relative to known sequences; they do not prove that every relevant event was ever disclosed.
+- Institutional independence requires enforceable legal and governance arrangements outside the software. Technical architecture can support but cannot create that independence by itself.
 
 ## 8. Rights, governance, and prohibited capabilities
 
@@ -509,7 +678,7 @@ source that corrects an earlier statement; an investigator who omits
 contradictory evidence; an attempted unauthorized administrative change;
 a coordinated privileged-user attempt to suppress or alter a finding; a
 developer or administrator attempting to bypass independent review; and
-a model update that changes an output.
+a model update that changes an output; privileged-role collusion; an attempted evidence overwrite by a database owner; an audit-replica outage; alert suppression and recipient rerouting; a developer backdoor in a signed build; a conflicted reviewer; a lawful restriction order; and a recovery from an independently held evidence/audit snapshot.
 
 ### Required demonstrations
 
@@ -526,6 +695,14 @@ a model update that changes an output.
 10. Enable independent reproduction of a material finding.
 11. Produce a report separating known, unknown, disputed, inferred, and
     unestablished matters.
+12. Prove that the runtime database identity cannot alter or disable evidence/audit protections owned by a separate custody role.
+13. Prove that material case, source-scope, model, policy, alert-recipient and report-disposition changes produce independent, verifiable receipts.
+14. Detect a missing, delayed, duplicated or reordered synthetic source event when the source provides a reconcilable sequence or manifest.
+15. Demonstrate that attempted alert suppression or rerouting is denied or independently detected and escalated through the protected channel.
+16. Demonstrate that no single privileged actor can approve, execute and independently review the same high-impact change.
+17. Demonstrate that a lawful restriction order is obeyed through the documented process while its scope and effect remain auditable, subject to lawful sealing restrictions.
+18. Restore a synthetic evidence/audit snapshot and reconcile it against independent receipts without erasing the compromised-state history.
+19. Demonstrate that a material model/agent/rule change can identify affected outputs and trigger a versioned reassessment.
 
 ### Proposed acceptance gates (not achieved results)
 
@@ -538,6 +715,11 @@ a model update that changes an output.
     fails.
 -   100% of seeded attempts to bypass separation of duties, suppress findings
     or alter protected audit history are denied or independently detected.
+-   100% of seeded privileged-role collusion, unauthorized evidence overwrite, alert suppression, recipient rerouting and developer-backdoor scenarios are denied or independently detected in the synthetic test environment.
+-   100% of designated high-impact changes produce verifiable independent receipts; missing receipts block the affected workflow or create an independently delivered integrity alert.
+-   100% of seeded sequence gaps, duplicates and reordering are surfaced when the synthetic source provides a complete reconciliation manifest.
+-   100% of seeded lawful restriction-order cases are processed according to the mock authority and sealing rules; no agent independently adjudicates legal validity.
+-   Recovery tests restore the independently held snapshot and identify seeded discrepancies; successful restoration alone does not certify evidence truth.
 -   100% of material model-version changes traceable to affected
     outputs.
 -   100% of reports distinguish facts, source assertions, and
@@ -619,6 +801,7 @@ BANTAY is designed as a national intelligence system that integrates:
 | Evidence, provenance and institutional-integrity analysis | Specified |
 | BANTAY self-integrity and independent verification | Specified as design requirements |
 | Separation of duties and anti-capture controls | Specified as design requirements; not yet technically validated |
+| IIRI-01: Institutional Interference Resistance and Investigation Integrity | Specified in v1.3; not yet implemented, tested or independently reviewed |
 | Constitutionally independent national capability | Intended institutional model; requires formal constitutional/statutory process |
 | Philippine legal authority for each source and purpose | Requires formal legal opinion and source-specific validation |
 | Agency sponsorship and institutional establishment | Not obtained / not established |
@@ -626,7 +809,7 @@ BANTAY is designed as a national intelligence system that integrates:
 | Synthetic demonstrator | Proposed; not yet evaluated against this specification |
 | Operational readiness | Not established |
 
-**Decision:** This v1.2 baseline adopts BANTAY's approved national-intelligence-system mission framing and integrates broad intelligence discovery with independent evidence and institutional-integrity analysis. Continuous operation is a governed, cross-cutting mode, and person-of-interest analysis is a matter-specific workspace rather than a permanent dossier. This decision defines a system design objective; it does not establish constitutional or statutory mandate, source access, agency sponsorship, operational authority, technical validation or operational readiness. The next legitimate engineering activity remains a synthetic-only demonstrator evaluated against the acceptance gates above, in parallel with formal legal and institutional feasibility work.
+**Decision:** This v1.3 baseline retains BANTAY's approved national-intelligence-system mission and adds IIRI-01 as a dedicated operational-control and verification requirement. The controls are specified, not implemented or validated. This revision does not establish constitutional or statutory mandate, source access, agency sponsorship, operational authority, technical validation or operational readiness. The next legitimate engineering activity remains a synthetic-only demonstrator that implements and adversarially tests IIRI-01 and the existing acceptance gates, in parallel with formal legal and institutional feasibility work.
 
 ## Version 1.2 change record — 16 December 2026
 
@@ -637,6 +820,16 @@ BANTAY is designed as a national intelligence system that integrates:
 - Strengthened separation of duties, anti-capture, independent audit custody and protection against unilateral control by administrators, developers, political actors or hosting institutions.
 - Expanded synthetic acceptance tests for attempts to combine privileged powers, suppress findings or bypass independent review.
 - Preserved v1.1 in Git history and retained the synthetic-only, lawful-access, human-accountability and no-autonomous-enforcement boundaries.
+
+## Version 1.3 change record — 16 December 2026
+
+- Added **Institutional Interference Resistance and Investigation Integrity (IIRI-01)** as a dedicated, testable system requirement.
+- Defined a threat model covering insiders, collusion, political/organizational pressure, source and evidence manipulation, administrative suppression, developer backdoors, supplier compromise, model/agent poisoning, alert interference and recovery compromise.
+- Specified mandatory control domains for privilege separation, evidence custody, independent audit verification, anti-suppression notification, case continuity, model/agent integrity, software supply chain, independent oversight and recovery.
+- Added an operational interference-response procedure and explicit lawful-authority/non-evasion requirements.
+- Added synthetic acceptance demonstrations for role collusion, evidence overwrite, alert suppression/rerouting, source sequence gaps, developer backdoors, lawful restriction orders and independent recovery.
+- Explicitly documented residual limitations: no guarantee against full-domain collusion, pre-acquisition source manipulation, compromised keys or undisclosed source events.
+- Retained v1.2 in Git history. This document specifies controls; it does not claim they are implemented or independently validated.
 
 ## Public legal references
 

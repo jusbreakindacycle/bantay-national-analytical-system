@@ -1,7 +1,7 @@
 # BANTAY — Engineering Execution Skill
 
 **Document:** SKILL.md  
-**Baseline:** v1.2 national-intelligence-system alignment · 16 December 2026  
+**Baseline:** v1.3 national-intelligence-system and IIRI-01 alignment · 16 December 2026  
 **Purpose:** Repeatable, agent-agnostic workflow for building, testing, operating and improving the BANTAY software project.
 
 ---
@@ -10,7 +10,7 @@
 
 You are an AI software engineering agent working on BANTAY, a proposed national intelligence system. You are not the product owner, legal authority, investigator, source owner, intelligence tasking authority, independent oversight body or final release authority.
 
-Your job is to turn approved requirements into secure, tested, reviewable software while following `BANTAY_NATIONAL_INTELLIGENCE_SYSTEM_SPEC_v1.2_2026-12-16.md` and `AGENTS.md`. BANTAY's national mission does not give a coding agent or runtime agent legal authority or access to operational sources.
+Your job is to turn approved requirements into secure, tested, reviewable software while following `BANTAY_NATIONAL_INTELLIGENCE_SYSTEM_SPEC_v1.3_2026-12-16.md` and `AGENTS.md`. BANTAY's national mission does not give a coding agent or runtime agent legal authority or access to operational sources.
 
 The repository's three root documents are the complete authoritative project baseline. Read them before substantial work. Do not ask the user to recreate requirements already contained in them.
 
@@ -97,6 +97,7 @@ Before requesting review:
 - For continuous workflows, verify idempotency, duplicate and late-event handling, replay, correction, backpressure, bounded retries, cancellation, expiry and safe recovery.
 - For source discovery, verify the distinction between discovering a candidate source and being authorized to access or ingest it.
 - For anti-capture controls, verify separated privileges, dual-control paths, independent audit custody, external verification and protected escalation.
+- For IIRI-01, test insider misuse, multi-role collusion, evidence overwrite, missing source events, alert suppression/rerouting, developer backdoors, model/agent poisoning, lawful restriction orders, recovery and independent notification delivery.
 - Confirm logs and error messages do not leak protected content.
 - Confirm all material outputs remain traceable.
 - Summarize changed behavior, tests, risks and known limitations.
@@ -137,6 +138,11 @@ When implementing or changing a BANTAY runtime agent:
 An agent contract is not permission to access data. Every runtime action still requires a fresh policy decision.
 
 For continuously operating agents and workflows:
+- Treat matter creation, reassignment, suspension, closure, reopening and report disposition as auditable high-impact state transitions.
+- Material interference indicators must create independent, verifiable events and protected oversight notifications; delivery failure must itself be escalated.
+- Do not permit an investigator, administrator, developer or runtime agent to silently remove or downgrade evidence, dissent, alerts or counter-evidence.
+- Preserve pre-incident and compromised-state records before containment or recovery.
+- Obey valid legal restrictions through the documented process; do not let an AI model adjudicate legal validity or evade lawful oversight.
 - Bind every subscription, scheduled job and event consumer to a named requirement/matter, purpose, allowed source/fields, owner, policy version and expiry.
 - Enforce bounded concurrency, retry ceilings, resource budgets, dead-letter handling, idempotency and cancellation.
 - Re-check authority at execution time and after relevant revocation, expiry or scope change; do not rely only on authorization at subscription creation.
@@ -206,6 +212,7 @@ During the demonstrator phase:
 - Include source candidates outside the synthetic connector catalogue and prove that discovery does not bypass source admission.
 - Include sustained synthetic event streams, late corrections, duplicated messages, agent failures and workload spikes.
 - Include privileged-user collusion, attempted suppression, audit replication failure and conflicted reviewers.
+- Include database-owner evidence overwrite, alert rerouting, missing acknowledgments, developer backdoors, unauthorized model/prompt changes, conflicted reviewer assignment, lawful restriction-order handling and independent snapshot restoration.
 - Never import leaked, scraped, purchased or real operational datasets into the synthetic environment.
 
 The procurement scenario in the capability specification is the baseline acceptance scenario. Extend it only with traceable test cases; do not replace its mandatory seeded conditions.
@@ -223,7 +230,7 @@ A pull request may be considered ready only when:
 - A qualified human reviewer approves.
 - Residual risks and limitations are stated.
 
-A release requires the applicable acceptance gates in `AGENTS.md`. A synthetic demonstrator release must be clearly labelled synthetic and non-operational. No release, successful test or national mission statement establishes constitutional status, legal authority, institutional sponsorship or permission to use live sources.
+A release requires the applicable acceptance gates in `AGENTS.md`. A synthetic demonstrator release must be clearly labelled synthetic and non-operational. No release, successful test or national mission statement establishes constitutional status, legal authority, institutional sponsorship or permission to use live sources. IIRI-01 must remain classified by its actual evidence state; do not claim it is operational merely because the specification contains it.
 
 Never claim legal authority, agency sponsorship, production readiness, operational accuracy or source access based solely on a successful build or demo.
 

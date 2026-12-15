@@ -1,7 +1,7 @@
 # BANTAY — Engineering Authority and Multi-Agent Architecture
 
 **Document:** AGENTS.md  
-**Baseline:** EI-01 engineering foundation · aligned to specification v1.2 · 16 December 2026  
+**Baseline:** EI-01 engineering foundation · aligned to specification v1.3 · 16 December 2026  
 **Authority:** Engineering execution authority subordinate to the BANTAY National Intelligence System Specification  
 **Status:** Updated engineering baseline reflecting the approved national-intelligence-system mission decision. The repository remains synthetic-only; live-source use and operational deployment remain unauthorized unless separately approved through lawful and institutional gates.
 
@@ -11,7 +11,7 @@
 
 The repository has exactly three authoritative root documents:
 
-1. `BANTAY_NATIONAL_INTELLIGENCE_SYSTEM_SPEC_v1.2_2026-12-16.md` — product mission, capabilities, constitutional and rights boundaries, logical architecture, synthetic demonstrator and capability acceptance baseline.
+1. `BANTAY_NATIONAL_INTELLIGENCE_SYSTEM_SPEC_v1.3_2026-12-16.md` — product mission, capabilities, constitutional and rights boundaries, logical architecture, synthetic demonstrator and capability acceptance baseline.
 2. `AGENTS.md` — engineering authority, architecture, security, agent contracts, coding rules and quality gates.
 3. `SKILL.md` — repeatable engineering execution workflow.
 
@@ -19,7 +19,7 @@ The National Intelligence System Specification is the product authority. Do not 
 
 Precedence:
 1. Applicable law, court orders and binding institutional controls.
-2. The approved Machine Capability Specification.
+2. The approved National Intelligence System Specification.
 3. This engineering authority.
 4. `SKILL.md` execution procedures.
 5. Approved architecture decision records and issue-specific acceptance criteria.
@@ -64,6 +64,8 @@ Discovery is not proof. A match, graph edge, anomaly, model output, alert or hyp
 15. **Source discovery is not source authorization.** BANTAY may identify candidate sources beyond its current connector catalogue, but no source content may be accessed or ingested until source admission and deterministic policy checks succeed.
 16. **Institutional independence requires enforceable separation.** No single person or institution, including a founder, developer, administrator, political actor, hosting body or source owner, may combine the powers to expand access, alter evidence, control audit custody, change models and approve the resulting findings.
 17. **Continuous intelligence operations must be bounded and recoverable.** Event processing, agent delegation, alerts, retries and heightened modes require scope, expiry, idempotency, cancellation, observability and independent review.
+18. **IIRI-01 is mandatory.** Institutional interference resistance and investigation integrity must be implemented through deterministic controls, independent trust domains, protected escalation, tested recovery and independent verification; prose promises or AI-agent instructions alone do not satisfy it.
+19. **No silent investigative disposition.** Opening, assignment, reassignment, suspension, closure, reopening, archival, scope changes, evidence amendments, alert routing and report disposition must be attributable, justified, versioned and independently reviewable.
 
 ## 4. EI-01 scope and exit criteria
 
@@ -104,7 +106,7 @@ Keep the three authoritative documents at the root. Create implementation direct
 
 ```text
 bantay/
-├── BANTAY_NATIONAL_INTELLIGENCE_SYSTEM_SPEC_v1.2_2026-12-16.md
+├── BANTAY_NATIONAL_INTELLIGENCE_SYSTEM_SPEC_v1.3_2026-12-16.md
 ├── AGENTS.md
 ├── SKILL.md
 ├── apps/
@@ -472,6 +474,8 @@ Every change must pass applicable gates before merge.
 16. Discovering a source never authorizes access; source admission and policy checks precede retrieval and ingestion.
 17. No single principal can combine access expansion, evidence alteration, audit control, model change and approval of the resulting output.
 18. Tasking, event processing, agent delegation and heightened operation cannot extend their own purpose, source scope or expiry.
+19. IIRI-01 controls require deterministic enforcement, independent receipts, protected escalation, recovery tests and independent review; a policy statement or model instruction is not enforcement.
+20. Material alerts, case dispositions and high-impact administrative changes require delivery/acknowledgment and independent audit evidence.
 
 ### 12.3 Synthetic acceptance scenario
 Implement the specification's fictional procurement scenario. Seed:
@@ -563,4 +567,4 @@ Do not work around a stop condition by renaming the feature, moving it to anothe
 
 ## 16. Current status
 
-This document establishes the engineering rules for the approved v1.2 national-intelligence-system mission framing; it is not proof of implementation, legal authority or institutional establishment. No operational agent, source integration, security control or acceptance gate may be described as implemented until code exists and test evidence demonstrates it. The repository remains a synthetic-only demonstrator until every required legal, institutional, privacy, security and oversight gate is separately satisfied. The intended constitutionally independent model remains a design objective, not an established legal status.
+This document establishes the engineering rules for the approved v1.3 national-intelligence-system mission framing; it is not proof of implementation, legal authority or institutional establishment. No operational agent, source integration, IIRI-01 control or acceptance gate may be described as implemented until code exists, adversarial tests pass and independent review evidence is recorded. The repository remains a synthetic-only demonstrator until every required legal, institutional, privacy, security and oversight gate is separately satisfied. The intended constitutionally independent model remains a design objective, not an established legal status.

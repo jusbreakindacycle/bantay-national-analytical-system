@@ -270,4 +270,3 @@ Do not start with an LLM agent that can search sources. First prove that the sys
 ---
 
 **End of skill.**
-Validator fixture (controlled, to be reverted): [broken fixture link](does-not-exist-fixture.md)

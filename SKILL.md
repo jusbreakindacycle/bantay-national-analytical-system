@@ -311,3 +311,6 @@ A review is not complete until all reports, disagreements, findings, seven answe
 ---
 
 **End of skill.**
+
+### 15.5 Reviewer performance evaluation
+Before relying on a reviewer for Tier 3 assurance, qualify it against versioned synthetic seeded-defect, clean-control, abstention and adversarial cases under `governance/reviewer-performance-evaluation.md`. Measure false negatives, false positives, severity calibration, evidence validity, reproducibility, coverage, abstention quality, stability and correlated misses. Preserve raw reports and case-level results; do not use a single opaque score. Re-evaluate after material model/provider/prompt/tool changes and suspend reviewers that miss seeded Critical defects or fabricate evidence. Benchmark qualification does not replace review of the actual PR or mandatory human approval.

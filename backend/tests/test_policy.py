@@ -88,7 +88,10 @@ def test_fully_scoped_synthetic_request_is_allowed() -> None:
         ({"resource_id": "SYN-RECORD-002"}, "resource_out_of_scope"),
         ({"source": None}, "source_not_found"),
         ({"source": replace(SOURCE, is_synthetic=False)}, "source_not_synthetic"),
-        ({"source": replace(SOURCE, classification="protected")}, "source_classification_not_synthetic"),
+        (
+            {"source": replace(SOURCE, classification="protected")},
+            "source_classification_not_synthetic",
+        ),
         ({"source": replace(SOURCE, status="disabled")}, "source_disabled"),
         ({"source": replace(SOURCE, source_id="SYN-SOURCE-002")}, "source_out_of_scope"),
         (

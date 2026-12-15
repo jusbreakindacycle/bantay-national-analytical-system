@@ -46,6 +46,7 @@ def test_alembic_migration_applies_to_clean_sqlite_database(tmp_path, monkeypatc
         with Session(engine) as session:
             assert session.scalar(select(func.count()).select_from(SyntheticActor)) == 0
             decision_id = str(uuid4())
+            correlation_id = str(uuid4())
             session.add(
                 PolicyDecision(
                     decision_id=decision_id,
@@ -61,8 +62,29 @@ def test_alembic_migration_applies_to_clean_sqlite_database(tmp_path, monkeypatc
                     allowed=True,
                     reason_code="authorized",
                     policy_version="1.0.0",
-                    correlation_id=str(uuid4()),
+                    correlation_id=correlation_id,
                     decided_at=datetime.now(UTC),
+                )
+            )
+            session.add(
+                AuditEvent(
+                    event_id=str(uuid4()),
+                    sequence=1,
+                    policy_decision_id=decision_id,
+                    event_type="authorization.allowed",
+                    actor_id="synthetic-test-actor",
+                    action="synthetic.record.read",
+                    resource_id="SYN-RECORD-001",
+                    matter_id="SYN-MATTER-001",
+                    source_id="SYN-SOURCE-001",
+                    requested_fields=["title"],
+                    decision="allow",
+                    reason_code="authorized",
+                    policy_version="1.0.0",
+                    correlation_id=correlation_id,
+                    occurred_at=datetime.now(UTC),
+                    previous_hash="0" * 64,
+                    event_hash="1" * 64,
                 )
             )
             session.commit()

@@ -175,7 +175,6 @@ def test_both_allowed_and_denied_decisions_are_recorded(client, db_session: Sess
     assert verify_audit_chain(db_session) is True
 
 
-
 def test_unknown_source_is_denied_and_audited(client, db_session: Session) -> None:
     response = _post(client, payload={**PAYLOAD, "source_id": "SYN-SOURCE-MISSING"})
     assert response.status_code == 403

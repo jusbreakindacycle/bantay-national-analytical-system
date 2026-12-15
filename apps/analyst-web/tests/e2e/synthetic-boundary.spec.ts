@@ -52,14 +52,17 @@ test("an out-of-scope synthetic record is denied", async ({ request }) => {
 });
 
 
-test("mixed allowed and disallowed fields are denied without returning record content", async ({ request }) => {
-  const response = await request.post(`${apiUrl}/api/v1/synthetic/records/access`, {
-    headers: { "X-Synthetic-Actor": "synthetic-analyst-001" },
-    data: { ...allowedPayload, requested_fields: ["title", "administrative_notes"] },
-  });
-  expect(response.status()).toBe(403);
-  expect(await response.text()).not.toContain("FICTIONAL TEST MATERIAL ONLY");
-});
+test(
+  "mixed allowed and disallowed fields are denied without returning record content",
+  async ({ request }) => {
+    const response = await request.post(`${apiUrl}/api/v1/synthetic/records/access`, {
+      headers: { "X-Synthetic-Actor": "synthetic-analyst-001" },
+      data: { ...allowedPayload, requested_fields: ["title", "administrative_notes"] },
+    });
+    expect(response.status()).toBe(403);
+    expect(await response.text()).not.toContain("FICTIONAL TEST MATERIAL ONLY");
+  },
+);
 
 test("a disabled synthetic source is denied", async ({ request }) => {
   const response = await request.post(`${apiUrl}/api/v1/synthetic/records/access`, {

@@ -27,7 +27,10 @@ def upgrade() -> None:
         sa.Column("available_fields", sa.JSON(), nullable=False),
         sa.Column("is_synthetic", sa.Boolean(), nullable=False),
         sa.CheckConstraint("is_synthetic = true", name="ck_source_synthetic_only"),
-        sa.CheckConstraint("classification = 'synthetic'", name="ck_source_classification_synthetic"),
+        sa.CheckConstraint(
+            "classification = 'synthetic'",
+            name="ck_source_classification_synthetic",
+        ),
         sa.CheckConstraint("status IN ('enabled', 'disabled')", name="ck_source_status"),
     )
     source_table = sa.table(
@@ -87,7 +90,7 @@ def upgrade() -> None:
     op.execute(
         "UPDATE synthetic_matters "
         "SET allowed_source_ids='[\"SYN-SOURCE-001\"]', "
-        "allowed_fields='[\"record_id\",\"title\",\"content\"]'"
+        'allowed_fields=\\'["record_id","title","content"]\\''
     )
     with op.batch_alter_table("synthetic_records") as batch:
         batch.add_column(sa.Column("source_id", sa.String(length=64), nullable=True))

@@ -16,6 +16,7 @@ from bantay.models import (
     SyntheticActor,
     SyntheticMatter,
     SyntheticRecord,
+    SyntheticSource,
 )
 from bantay.synthetic.seed import seed_synthetic_session
 
@@ -25,6 +26,7 @@ def test_synthetic_seed_is_idempotent(session_factory) -> None:
         seed_synthetic_session(session)
     with session_factory() as session:
         assert session.scalar(select(func.count()).select_from(SyntheticActor)) == 4
+        assert session.scalar(select(func.count()).select_from(SyntheticSource)) == 3
         assert session.scalar(select(func.count()).select_from(SyntheticMatter)) == 2
         assert session.scalar(select(func.count()).select_from(SyntheticRecord)) == 2
         assert all(row.is_synthetic for row in session.scalars(select(SyntheticActor)).all())
@@ -52,6 +54,8 @@ def test_alembic_migration_applies_to_clean_sqlite_database(tmp_path, monkeypatc
                     action="synthetic.record.read",
                     resource_id="SYN-RECORD-001",
                     matter_id="SYN-MATTER-001",
+                    source_id="SYN-SOURCE-001",
+                    requested_fields=["title"],
                     purpose_code="SYNTHETIC_TEST_PURPOSE",
                     legal_basis_reference="SYNTHETIC_TEST_REFERENCE",
                     allowed=True,

@@ -32,6 +32,8 @@ def test_audit_failure_rolls_back_decision_and_prevents_access(
                 actor_id="synthetic-analyst-001",
                 matter_id="SYN-MATTER-001",
                 resource_id="SYN-RECORD-001",
+                source_id="SYN-SOURCE-001",
+                requested_fields=("title", "content"),
                 purpose_code=PURPOSE,
                 legal_basis_reference=LEGAL_BASIS,
                 correlation_id="test-correlation",
@@ -53,6 +55,8 @@ def test_api_returns_service_unavailable_when_audit_cannot_persist(client, monke
         json={
             "matter_id": "SYN-MATTER-001",
             "record_id": "SYN-RECORD-001",
+            "source_id": "SYN-SOURCE-001",
+            "requested_fields": ["title", "content"],
             "purpose_code": PURPOSE,
             "legal_basis_reference": LEGAL_BASIS,
         },
@@ -79,6 +83,8 @@ def test_synthetic_access_route_is_disabled_outside_synthetic_mode(session_facto
             json={
                 "matter_id": "SYN-MATTER-001",
                 "record_id": "SYN-RECORD-001",
+                "source_id": "SYN-SOURCE-001",
+                "requested_fields": ["title", "content"],
                 "purpose_code": PURPOSE,
                 "legal_basis_reference": LEGAL_BASIS,
             },

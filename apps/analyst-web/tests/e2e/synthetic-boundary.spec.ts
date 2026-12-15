@@ -4,6 +4,8 @@ const apiUrl = "http://127.0.0.1:8000";
 const allowedPayload = {
   matter_id: "SYN-MATTER-001",
   record_id: "SYN-RECORD-001",
+  source_id: "SYN-SOURCE-001",
+  requested_fields: ["title", "content"],
   purpose_code: "SYNTHETIC_PROCUREMENT_INTEGRITY_REVIEW",
   legal_basis_reference: "SYNTHETIC_AUTHORITY_REFERENCE_ONLY",
 };
@@ -24,9 +26,10 @@ test("a fully scoped synthetic request is allowed", async ({ request }) => {
   });
   expect(response.status()).toBe(200);
   const body = await response.json();
-  expect(body.record_id).toBe("SYN-RECORD-001");
+  expect(Object.keys(body.fields).sort()).toEqual(["content", "title"]);
+  expect(body.fields.title).toBe("Synthetic procurement record A");
+  expect(body.fields.content).toContain("FICTIONAL TEST MATERIAL ONLY");
   expect(body.is_synthetic).toBe(true);
-  expect(body.content).toContain("FICTIONAL TEST MATERIAL ONLY");
 });
 
 test("an unidentified actor is denied without disclosing record content", async ({ request }) => {
@@ -44,6 +47,24 @@ test("an out-of-scope synthetic record is denied", async ({ request }) => {
   const response = await request.post(`${apiUrl}/api/v1/synthetic/records/access`, {
     headers: { "X-Synthetic-Actor": "synthetic-analyst-001" },
     data: { ...allowedPayload, record_id: "SYN-RECORD-002" },
+  });
+  expect(response.status()).toBe(403);
+});
+
+
+test("mixed allowed and disallowed fields are denied without returning record content", async ({ request }) => {
+  const response = await request.post(`${apiUrl}/api/v1/synthetic/records/access`, {
+    headers: { "X-Synthetic-Actor": "synthetic-analyst-001" },
+    data: { ...allowedPayload, requested_fields: ["title", "administrative_notes"] },
+  });
+  expect(response.status()).toBe(403);
+  expect(await response.text()).not.toContain("FICTIONAL TEST MATERIAL ONLY");
+});
+
+test("a disabled synthetic source is denied", async ({ request }) => {
+  const response = await request.post(`${apiUrl}/api/v1/synthetic/records/access`, {
+    headers: { "X-Synthetic-Actor": "synthetic-analyst-001" },
+    data: { ...allowedPayload, source_id: "SYN-SOURCE-002" },
   });
   expect(response.status()).toBe(403);
 });

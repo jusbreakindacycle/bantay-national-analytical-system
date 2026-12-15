@@ -32,6 +32,24 @@ class SyntheticActor(Base):
     is_synthetic: Mapped[bool] = mapped_column(Boolean, nullable=False)
 
 
+class SyntheticSource(Base):
+    __tablename__ = "synthetic_sources"
+    __table_args__ = (
+        CheckConstraint("is_synthetic = true", name="ck_source_synthetic_only"),
+        CheckConstraint("classification = 'synthetic'", name="ck_source_classification_synthetic"),
+        CheckConstraint("status IN ('enabled', 'disabled')", name="ck_source_status"),
+    )
+
+    source_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    display_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    owner_controller: Mapped[str] = mapped_column(String(160), nullable=False)
+    classification: Mapped[str] = mapped_column(String(32), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    permitted_purposes: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    available_fields: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    is_synthetic: Mapped[bool] = mapped_column(Boolean, nullable=False)
+
+
 class SyntheticMatter(Base):
     __tablename__ = "synthetic_matters"
     __table_args__ = (CheckConstraint("is_synthetic = true", name="ck_matter_synthetic_only"),)
@@ -43,6 +61,8 @@ class SyntheticMatter(Base):
     authorized_actor_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False)
     allowed_actions: Mapped[list[str]] = mapped_column(JSON, nullable=False)
     allowed_resource_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    allowed_source_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    allowed_fields: Mapped[list[str]] = mapped_column(JSON, nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     is_synthetic: Mapped[bool] = mapped_column(Boolean, nullable=False)
 
@@ -54,6 +74,9 @@ class SyntheticRecord(Base):
     record_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     matter_id: Mapped[str] = mapped_column(
         String(64), ForeignKey("synthetic_matters.matter_id"), nullable=False
+    )
+    source_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("synthetic_sources.source_id"), nullable=False
     )
     title: Mapped[str] = mapped_column(String(160), nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
@@ -69,6 +92,8 @@ class PolicyDecision(Base):
     action: Mapped[str] = mapped_column(String(96), nullable=False)
     resource_id: Mapped[str] = mapped_column(String(64), nullable=False)
     matter_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    source_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    requested_fields: Mapped[list[str]] = mapped_column(JSON, nullable=False)
     purpose_code: Mapped[str] = mapped_column(String(96), nullable=False)
     legal_basis_reference: Mapped[str] = mapped_column(String(96), nullable=False)
     allowed: Mapped[bool] = mapped_column(Boolean, nullable=False)
@@ -100,6 +125,8 @@ class AuditEvent(Base):
     action: Mapped[str] = mapped_column(String(96), nullable=False)
     resource_id: Mapped[str] = mapped_column(String(64), nullable=False)
     matter_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    source_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    requested_fields: Mapped[list[str]] = mapped_column(JSON, nullable=False)
     decision: Mapped[str] = mapped_column(String(8), nullable=False)
     reason_code: Mapped[str] = mapped_column(String(64), nullable=False)
     policy_version: Mapped[str] = mapped_column(String(24), nullable=False)

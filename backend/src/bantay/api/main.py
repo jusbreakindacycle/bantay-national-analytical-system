@@ -19,20 +19,21 @@ from bantay.database import build_engine, build_session_factory
 from bantay.models import SyntheticRecord
 
 ACTOR_ID_PATTERN = re.compile(r"^synthetic-[a-z0-9-]{1,52}$")
+SOURCE_ID_PATTERN = re.compile(r"^SYN-SOURCE-[A-Z0-9-]{1,32}$")
 
 
 class SyntheticRecordAccessRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     matter_id: str = Field(pattern=r"^SYN-MATTER-[A-Z0-9-]{1,32}$", max_length=64)
     record_id: str = Field(pattern=r"^SYN-RECORD-[A-Z0-9-]{1,32}$", max_length=64)
+    source_id: str = Field(pattern=SOURCE_ID_PATTERN, max_length=64)
+    requested_fields: list[str] = Field(max_length=3)
     purpose_code: str = Field(pattern=r"^SYNTHETIC_[A-Z0-9_]{1,80}$", max_length=96)
     legal_basis_reference: str = Field(pattern=r"^SYNTHETIC_[A-Z0-9_]{1,80}$", max_length=96)
 
 
 class SyntheticRecordResponse(BaseModel):
-    record_id: str
-    title: str
-    content: str
+    fields: dict[str, str]
     is_synthetic: bool
 
 
@@ -107,6 +108,8 @@ def create_app(
                 actor_id=actor_id,
                 matter_id=payload.matter_id,
                 resource_id=payload.record_id,
+                source_id=payload.source_id,
+                requested_fields=tuple(payload.requested_fields),
                 purpose_code=payload.purpose_code,
                 legal_basis_reference=payload.legal_basis_reference,
                 correlation_id=correlation_id,
@@ -129,6 +132,7 @@ def create_app(
             select(SyntheticRecord).where(
                 SyntheticRecord.record_id == payload.record_id,
                 SyntheticRecord.matter_id == payload.matter_id,
+                SyntheticRecord.source_id == payload.source_id,
                 SyntheticRecord.is_synthetic.is_(True),
             )
         )
@@ -137,10 +141,13 @@ def create_app(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Synthetic record not found.",
             )
+        available_values = {
+            "record_id": record.record_id,
+            "title": record.title,
+            "content": record.content,
+        }
         return SyntheticRecordResponse(
-            record_id=record.record_id,
-            title=record.title,
-            content=record.content,
+            fields={field: available_values[field] for field in payload.requested_fields},
             is_synthetic=record.is_synthetic,
         )
 

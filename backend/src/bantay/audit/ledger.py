@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from bantay.models import AuditChainHead, AuditEvent
 
 GENESIS_HASH = hashlib.sha256(b"BANTAY_SYNTHETIC_AUDIT_CHAIN_V1").hexdigest()
+LEGACY_SCOPE_MARKER = "SYNTHETIC_LEGACY_UNSCOPED"
 
 
 def _payload(
@@ -24,6 +25,8 @@ def _payload(
     action: str,
     resource_id: str,
     matter_id: str,
+    source_id: str,
+    requested_fields: list[str],
     decision: str,
     reason_code: str,
     policy_version: str,
@@ -35,7 +38,7 @@ def _payload(
         if occurred_at.tzinfo is None
         else occurred_at.astimezone(UTC)
     )
-    return {
+    payload: dict[str, object] = {
         "sequence": sequence,
         "policy_decision_id": policy_decision_id,
         "event_type": event_type,
@@ -49,6 +52,10 @@ def _payload(
         "correlation_id": correlation_id,
         "occurred_at": timestamp.isoformat(),
     }
+    if source_id != LEGACY_SCOPE_MARKER:
+        payload["source_id"] = source_id
+        payload["requested_fields"] = requested_fields
+    return payload
 
 
 def _digest(previous_hash: str, payload: dict[str, object]) -> str:
@@ -68,6 +75,8 @@ def append_authorization_event(
     reason_code: str,
     policy_version: str,
     correlation_id: str,
+    source_id: str,
+    requested_fields: list[str],
 ) -> AuditEvent:
     """Append inside the caller's transaction so the decision and event commit together."""
     head = session.execute(
@@ -84,6 +93,8 @@ def append_authorization_event(
         action=action,
         resource_id=resource_id,
         matter_id=matter_id,
+        source_id=source_id,
+        requested_fields=requested_fields,
         decision=decision,
         reason_code=reason_code,
         policy_version=policy_version,
@@ -100,6 +111,8 @@ def append_authorization_event(
         action=action,
         resource_id=resource_id,
         matter_id=matter_id,
+        source_id=source_id,
+        requested_fields=requested_fields,
         decision=decision,
         reason_code=reason_code,
         policy_version=policy_version,
@@ -134,6 +147,8 @@ def verify_audit_chain(session: Session) -> bool:
             action=event.action,
             resource_id=event.resource_id,
             matter_id=event.matter_id,
+            source_id=event.source_id,
+            requested_fields=event.requested_fields,
             decision=event.decision,
             reason_code=event.reason_code,
             policy_version=event.policy_version,

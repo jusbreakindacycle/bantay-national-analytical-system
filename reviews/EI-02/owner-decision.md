@@ -46,6 +46,6 @@ Do not pre-fill this record with an AI-selected owner decision. The owner must m
 **Exact actions for the owner (if option A or B is chosen):**
 1. Authorize a commit of the `session.flush()` fix to the EI-02 branch (commit only after a plan review).
 2. Authorize a re-review against the new SHA.
-3. Name a qualified human reviewer, or approve a time-limited exception (see the exception options in `owner-decision.md` of PR #5 scope and this file's conditions).
+3. Name a qualified human reviewer, or approve a time-limited, narrowly scoped human-review exception. No exception has been drafted for signature yet.
 
 **Owner decision (to be filled by owner only):** ______ Date: ______

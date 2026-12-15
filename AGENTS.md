@@ -1,9 +1,9 @@
 # BANTAY — Engineering Authority and Multi-Agent Architecture
 
 **Document:** AGENTS.md  
-**Baseline:** EI-01 · 14 December 2026  
-**Authority:** Engineering execution authority subordinate to the approved BANTAY Machine Capability Specification  
-**Status:** Proposed engineering baseline; implementation must not begin until the EI-01 approval gates in this document are satisfied.
+**Baseline:** EI-01 engineering foundation · aligned to specification v1.2 · 16 December 2026  
+**Authority:** Engineering execution authority subordinate to the BANTAY National Intelligence System Specification  
+**Status:** Updated engineering baseline reflecting the approved national-intelligence-system mission decision. The repository remains synthetic-only; live-source use and operational deployment remain unauthorized unless separately approved through lawful and institutional gates.
 
 ---
 
@@ -11,11 +11,11 @@
 
 The repository has exactly three authoritative root documents:
 
-1. `BANTAY_MACHINE_CAPABILITY_SPEC_v1.1_2026-12-14.md` — product mission, capabilities, constitutional and rights boundaries, logical architecture, synthetic demonstrator and capability acceptance baseline.
+1. `BANTAY_NATIONAL_INTELLIGENCE_SYSTEM_SPEC_v1.2_2026-12-16.md` — product mission, capabilities, constitutional and rights boundaries, logical architecture, synthetic demonstrator and capability acceptance baseline.
 2. `AGENTS.md` — engineering authority, architecture, security, agent contracts, coding rules and quality gates.
 3. `SKILL.md` — repeatable engineering execution workflow.
 
-The Machine Capability Specification is the product authority. Do not create a parallel `PRODUCT.md`, `TODO.md`, duplicate architecture document, or alternative requirements catalogue. Do not silently rewrite or reinterpret the approved specification.
+The National Intelligence System Specification is the product authority. Do not create a parallel `PRODUCT.md`, `TODO.md`, duplicate architecture document, or alternative requirements catalogue. Do not silently rewrite or reinterpret the approved specification.
 
 Precedence:
 1. Applicable law, court orders and binding institutional controls.
@@ -30,18 +30,18 @@ This repository is initially a **synthetic-only demonstrator**. It is not author
 
 ## 2. Mission and system boundary
 
-Build one integrated, modular BANTAY platform that combines:
+BANTAY is a proposed **National Intelligence System**, not merely a general analytical capability, case-management application or business-automation platform. Its national role is defined by the mission it is intended to serve: support the public interest, constitutional order, rule of law and competent institutions through objective, evidence-grounded intelligence concerning legitimate matters of national concern.
 
-- Broad, purpose-bound discovery across explicitly authorized sources.
-- Continuous analysis of explicitly approved source updates.
-- Matter-specific person/entity analytical workspaces.
-- Evidence, provenance and chain-of-custody management.
-- Institutional-integrity and contradiction analysis.
-- Independent verification and oversight of BANTAY itself.
+The intended long-term institutional model is a constitutionally independent national capability. The constitutional or statutory vehicle, precise mandate, oversight structure, appropriations, source-specific authority and institutional sponsorship have not been established by this engineering document and require formal legal and institutional processes. The word “national” does not create powers, permissions or jurisdiction.
 
-These are cooperating capabilities over shared authorization, evidence, provenance and audit foundations. They are not separate products and must not become disconnected applications.
+The system combines two primary, mutually reinforcing intelligence functions:
 
-BANTAY is an analytical support capability. It must not autonomously determine guilt, dangerousness or legal liability, create generalized suspicion scores, initiate watchlists, or trigger arrest, search, seizure, interception, prosecution, asset restriction, account restriction or other coercive action.
+- **Broad national intelligence discovery and analysis:** discover relevant information and candidate sources; resolve entities; connect records, relationships, events and timelines; identify patterns and alternatives; and reassess relevant material as authorized updates arrive.
+- **Independent evidence, institutional-integrity and system-integrity analysis:** test evidence, provenance, completeness and alteration; examine institutional handling, conflicts, omissions and interference; independently challenge findings; and scrutinize BANTAY's own administration, models, agents, permissions and outputs.
+
+Continuous operation is a governed mode across both functions, limited to approved sources, fields, matters, purposes and periods. Person-of-interest analysis is matter-specific and evidence-based; it is not a permanent population dossier or generalized person score.
+
+BANTAY is an intelligence and analytical support system. It must not autonomously determine guilt, dangerousness or legal liability, create generalized suspicion scores or automated watchlists, or trigger arrest, search, seizure, interception, prosecution, asset restriction, account restriction or other coercive action. It does not replace the lawful mandates of existing institutions or courts.
 
 Discovery is not proof. A match, graph edge, anomaly, model output, alert or hypothesis is not an established fact. Source assertions, verified facts, analytical inferences, disputed material and unknowns must remain distinguishable throughout storage, APIs, interfaces and reports.
 
@@ -61,6 +61,9 @@ Discovery is not proof. A match, graph edge, anomaly, model output, alert or hyp
 12. **Provider independence.** Model providers are replaceable behind a controlled model gateway. No provider-specific API or model is allowed to become the system's source of truth.
 13. **Modular monolith first.** Establish stable domain boundaries and contracts before introducing distributed services. Split services only when a measured security, scaling, resilience or organizational need justifies it.
 14. **No premature operationalization.** Synthetic success does not establish legal authority, production readiness, source access or institutional sponsorship.
+15. **Source discovery is not source authorization.** BANTAY may identify candidate sources beyond its current connector catalogue, but no source content may be accessed or ingested until source admission and deterministic policy checks succeed.
+16. **Institutional independence requires enforceable separation.** No single person or institution, including a founder, developer, administrator, political actor, hosting body or source owner, may combine the powers to expand access, alter evidence, control audit custody, change models and approve the resulting findings.
+17. **Continuous intelligence operations must be bounded and recoverable.** Event processing, agent delegation, alerts, retries and heightened modes require scope, expiry, idempotency, cancellation, observability and independent review.
 
 ## 4. EI-01 scope and exit criteria
 
@@ -101,7 +104,7 @@ Keep the three authoritative documents at the root. Create implementation direct
 
 ```text
 bantay/
-├── BANTAY_MACHINE_CAPABILITY_SPEC_v1.1_2026-12-14.md
+├── BANTAY_NATIONAL_INTELLIGENCE_SYSTEM_SPEC_v1.2_2026-12-16.md
 ├── AGENTS.md
 ├── SKILL.md
 ├── apps/
@@ -190,8 +193,8 @@ Evaluates actor, agent identity, matter, purpose, legal-basis reference, action,
 ### 7.3 Matter management
 Owns matter identifiers, approved analytical question, factual relevance basis, scope, exclusions, accountable official, approval state, review dates, expiry and closure. A person/entity mention alone cannot create a matter.
 
-### 7.4 Source registry and connector gateway
-Stores source owner/controller, synthetic/public/protected classification, permitted purposes, approved fields, access method, quality limitations, retention metadata and source contact. A connector cannot broaden its own permission. EI-01 connectors are synthetic simulators only.
+### 7.4 Source discovery, registry and connector gateway
+May identify candidate sources outside the current connector catalogue through lawful public-source research, official catalogues, documented referrals and analyst-directed research. Candidate discovery does not authorize retrieval or use. The source registry stores source owner/controller, synthetic/public/protected classification, provenance, reliability/quality limits, permitted purposes, approved fields, access method, terms/restrictions, retention metadata and source contact. A source must pass review and deterministic authorization before content is retrieved or ingested. A connector cannot broaden its own permission. EI-01 connectors are synthetic simulators only.
 
 ### 7.5 Ingestion and evidence
 Accepts authorized synthetic records and files, validates type/size, records acquisition events, computes integrity hashes, stores immutable originals or immutable references, and creates derivative links. Hashes detect change after acquisition; they do not prove truth, authenticity before acquisition or lawful collection.
@@ -223,14 +226,17 @@ Records access attempts, successful/failed decisions, exports, privilege changes
 ### 7.14 Reporting and redress
 Produces provenance-linked reports and supports correction, challenge, dissent, closure and lawful referral. Reports distinguish facts, source assertions, inferences, disputed claims, unknowns and limitations.
 
+### 7.15 Intelligence requirements and tasking
+Owns approved intelligence questions, national or matter-level priorities, intended decision support, scope, exclusions, accountable task owner, required outputs, success criteria, authority references, review dates and expiry. Human authorities approve and prioritize requirements. Tasking may coordinate analysis across registered agents and approved sources, but it cannot create legal authority, expand a matter, authorize a new source or renew its own scope.
+
 ## 8. BANTAY operational multi-agent architecture
 
 ### 8.1 Runtime model
 
-BANTAY has its own operational AI-agent ecosystem. These agents are part of the product and are distinct from Codex/Cline/Copilot agents used to develop the product.
+BANTAY has its own operational AI-agent ecosystem. These agents are part of the product and are distinct from Codex/Cline/Copilot agents used to develop the product. The runtime is designed to support continuously operating, multi-agent intelligence workflows, but each agent and workflow remains purpose-specific, bounded, revocable and independently testable. Continuous availability does not imply unrestricted autonomy.
 
 The runtime consists of:
-- **Orchestrator:** plans and coordinates bounded workflows; it does not grant permissions.
+- **Orchestrator:** plans and coordinates bounded workflows from approved intelligence requirements; it does not set national priorities unilaterally, grant permissions or expand source scope.
 - **Agent registry:** stores approved agent identity, purpose, version, allowed tools, model policy, owner, risk tier and lifecycle state.
 - **Policy enforcement point:** checks every data read, write, tool invocation, export and delegation against the deterministic authorization service.
 - **Task broker:** passes typed, scoped tasks; supports idempotency, deadlines, cancellation and bounded retries.
@@ -372,6 +378,8 @@ The Independent Verification Analyst must not simply repeat the same prompt agai
 
 Define versioned schemas before implementation. At minimum:
 
+- `IntelligenceRequirement`: requirement ID, approved question, priority, intended decision support, accountable human owner, scope, exclusions, authority reference, allowed source classes, required outputs, review date, expiry and status.
+- `TaskingRecord`: task ID, linked requirement/matter, assigned agents and human owners, permitted tools/sources/fields, deadlines, budget, dependencies, completion criteria, cancellation state and policy-decision references.
 - `Matter`: matter ID, question, purpose, legal-basis reference, factual relevance basis, accountable official, scope, exclusions, approval, review date, expiry, status.
 - `PolicyDecision`: decision ID, actor/agent, action, matter, resource, allowed fields, decision, reason code, policy version, external authorization reference, timestamp, expiry.
 - `SourceRecord`: source ID, owner/controller, classification, permitted purpose, allowed fields, access method, quality limitations, retention, synthetic flag.
@@ -397,6 +405,8 @@ Threat-model at least:
 - False identity merges and graph overreach.
 - Evidence substitution, replay, deletion or silent alteration.
 - Audit tampering, log gaps and administrator collusion.
+- Institutional capture, political or organizational interference, coercive tasking, conflicts of interest and attempts to suppress or alter intelligence outputs.
+- Unapproved source discovery escalating into data retrieval, scope expansion or continuous monitoring.
 - Compromised model/provider or poisoned model response.
 - Model/prompt drift and unreviewed version changes.
 - Malicious file/parser exploits and resource exhaustion.
@@ -416,6 +426,9 @@ Minimum controls:
 - Rate limits, deadlines, concurrency caps and model budgets.
 - Idempotency keys and replay-safe event handlers.
 - Separate audit custody and independent replication.
+- Separation of duties across identity, source authorization, policy administration, evidence custody, model governance, report release and oversight.
+- Dual or threshold approval for high-impact actions; independent post-event review for lawful emergency access.
+- Protected out-of-band escalation and external verification for suspected capture, collusion or suppression.
 - Backups and tested restoration.
 - Access reviews and agent revocation/suspension.
 - Data minimization, synthetic-only fixtures and test-data scanning.
@@ -456,6 +469,9 @@ Every change must pass applicable gates before merge.
 13. Agent tasks are bounded and idempotent where applicable.
 14. Cross-matter access is denied unless separately authorized.
 15. Model changes identify affected outputs requiring reevaluation.
+16. Discovering a source never authorizes access; source admission and policy checks precede retrieval and ingestion.
+17. No single principal can combine access expansion, evidence alteration, audit control, model change and approval of the resulting output.
+18. Tasking, event processing, agent delegation and heightened operation cannot extend their own purpose, source scope or expiry.
 
 ### 12.3 Synthetic acceptance scenario
 Implement the specification's fictional procurement scenario. Seed:
@@ -547,4 +563,4 @@ Do not work around a stop condition by renaming the feature, moving it to anothe
 
 ## 16. Current status
 
-This document establishes a proposed engineering baseline, not proof of implementation. No operational agent, source integration, security control or acceptance gate may be described as implemented until code exists and test evidence demonstrates it. The next activity is to review and approve EI-01, then create the minimal repository scaffold and first executable vertical slice.
+This document establishes the engineering rules for the approved v1.2 national-intelligence-system mission framing; it is not proof of implementation, legal authority or institutional establishment. No operational agent, source integration, security control or acceptance gate may be described as implemented until code exists and test evidence demonstrates it. The repository remains a synthetic-only demonstrator until every required legal, institutional, privacy, security and oversight gate is separately satisfied. The intended constitutionally independent model remains a design objective, not an established legal status.

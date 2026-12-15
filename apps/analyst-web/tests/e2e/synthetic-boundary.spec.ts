@@ -51,7 +51,6 @@ test("an out-of-scope synthetic record is denied", async ({ request }) => {
   expect(response.status()).toBe(403);
 });
 
-
 test(
   "mixed allowed and disallowed fields are denied without returning record content",
   async ({ request }) => {

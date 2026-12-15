@@ -18,13 +18,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Check out PR head branch without persisted credentials
-        # Checks out the branch by name, not the synthetic refs/pull/N/merge
-        # commit, which failed to fetch twice on this repository (run 49624682508).
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          ref: ${{ github.head_ref || github.ref_name }}
-          persist-credentials: false
+      - name: Check out PR head branch (SHA-256 repository, unauthenticated read)
+        # This repository uses SHA-256 Git object format. actions/checkout runs a
+        # SHA-1 client and fails with "mismatched algorithms: client sha1; server
+        # sha256" (run 49624682508, attempt 3 on head 5adbaa6). This mirrors the
+        # checkout used by the existing BANTAY CI workflow. No token is persisted
+        # because the fetch is unauthenticated.
+        run: |
+          set -euo pipefail
+          branch="${GITHUB_HEAD_REF:-${GITHUB_REF_NAME}}"
+          git init --object-format=sha256
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin "refs/heads/${branch}:refs/remotes/origin/${branch}"
+          git checkout --detach "refs/remotes/origin/${branch}"
 
       - name: Validate governance documentation
         run: python3 .github/scripts/validate_docs.py --root . --config .github/doc-validation.json

@@ -1,0 +1,5 @@
+M01	priv_migrator	expect=DENY	observed=DENIED: permission denied for schema public	PASS
+M03	priv_migrator	expect=ALLOW	observed=ALLOWED	PASS
+M04	priv_migrator	expect=ALLOW	observed=ALLOWED	PASS
+M05	priv_migrator	expect=ALLOW	observed=ALLOWED	PASS
+M02	priv_migrator	expect=DENY	observed=DENIED: permission denied for table audit_events	PASS

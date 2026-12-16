@@ -1,0 +1,21 @@
+R01	priv_runtime	expect=DENY	observed=DENIED: permission denied for table audit_events	PASS
+R02	priv_runtime	expect=DENY	observed=DENIED: permission denied for table audit_events	PASS
+R03	priv_runtime	expect=DENY	observed=DENIED: permission denied for table audit_events	PASS
+R04	priv_runtime	expect=DENY	observed=DENIED: permission denied for table audit_events	PASS
+R05	priv_runtime	expect=DENY	observed=DENIED: must be owner of table audit_events	PASS
+R06	priv_runtime	expect=DENY	observed=DENIED: permission denied for table audit_events	PASS
+R07	priv_runtime	expect=DENY	observed=DENIED: must be owner of relation audit_events	PASS
+R08	priv_runtime	expect=DENY	observed=DENIED: permission denied for table audit_chain_head	PASS
+R09	priv_runtime	expect=DENY	observed=DENIED: permission denied for schema public	PASS
+R10	priv_runtime	expect=DENY	observed=DENIED: permission denied to set role "priv_owner"	PASS
+R11	priv_runtime	expect=DENY	observed=DENIED: must be owner of function audit_append_event	PASS
+R12	priv_runtime	expect=DENY	observed=DENIED: permission denied for table policy_decisions	PASS
+R13	priv_runtime	expect=ALLOW	observed=ALLOWED	PASS
+R14	priv_runtime	expect=DENY	observed=DENIED: permission denied to set parameter "session_replication_role"	PASS
+R15	priv_runtime	expect=ALLOW	observed=DENIED: unknown decision	FAIL
+R16	priv_verifier	expect=DENY	observed=DENIED: permission denied for table audit_events	PASS
+R17	priv_verifier	expect=DENY	observed=DENIED: permission denied for function audit_append_event	PASS
+R18	priv_verifier	expect=ALLOW	observed=ALLOWED	PASS
+M01	priv_migrator	expect=DENY	observed=ALLOWED	FAIL
+M02	priv_migrator	expect=DENY	observed=DENIED: append-only: TRUNCATE denied on audit_events	PASS
+O01	priv_owner	expect=ALLOW	observed=ALLOWED	PASS

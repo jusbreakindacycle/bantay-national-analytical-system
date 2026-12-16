@@ -1,0 +1,86 @@
+[
+ {
+  "case": "S0 legitimate allow",
+  "what_is_tested": "baseline",
+  "result": "authoritative decision=allow (authorized)",
+  "note": "both signers should sign"
+ },
+ {
+  "case": "S0 policy signer signs legitimate allow",
+  "what_is_tested": "authentication of a legitimate key operation",
+  "result": "accept: valid signature by trusted signer key",
+  "note": "verifier accepts"
+ },
+ {
+  "case": "X1 oracle signs fabricated allow (expired matter)",
+  "what_is_tested": "signature by authorized key != legitimate decision",
+  "result": "accept: valid signature by trusted signer key",
+  "note": "FALSE ACCEPTANCE: signature valid, decision not authorized by policy"
+ },
+ {
+  "case": "X1 authoritative decision for same request",
+  "what_is_tested": "policy truth",
+  "result": "deny (matter_expired)",
+  "note": "the signature contradicts this"
+ },
+ {
+  "case": "X1b policy signer on same fabricated allow",
+  "what_is_tested": "signer re-derives the decision",
+  "result": "claimed decision 'allow' does not match authoritative decision 'deny' (matter_expired)",
+  "note": "refused: signer does not sign a claim it cannot re-derive"
+ },
+ {
+  "case": "X2 oracle signs fabricated allow (inactive actor)",
+  "what_is_tested": "signature != decision",
+  "result": "accept: valid signature by trusted signer key",
+  "note": "FALSE ACCEPTANCE"
+ },
+ {
+  "case": "X2b policy signer on inactive actor",
+  "what_is_tested": "signer re-derives",
+  "result": "claimed decision 'allow' does not match authoritative decision 'deny' (actor_inactive)",
+  "note": "refused"
+ },
+ {
+  "case": "X3 facts source compromised; policy signer signs",
+  "what_is_tested": "trust moves to the fact source",
+  "result": "accept: valid signature by trusted signer key",
+  "note": "signer is only as trustworthy as its fact source and its write-protection"
+ },
+ {
+  "case": "X4 oracle signs arbitrary bytes as 'checkpoint'",
+  "what_is_tested": "unrestricted signing oracle",
+  "result": "accept: valid signature by trusted signer key",
+  "note": "oracle has no operation restriction"
+ },
+ {
+  "case": "X4b policy signer asked for 'sign_checkpoint'",
+  "what_is_tested": "typed operations only",
+  "result": "operation 'sign_checkpoint' not permitted",
+  "note": "refused"
+ },
+ {
+  "case": "X5 replay of genuine event (first time)",
+  "what_is_tested": "replay",
+  "result": "accept: valid signature by trusted signer key",
+  "note": "accepted once"
+ },
+ {
+  "case": "X5 replay of same genuine event (second time)",
+  "what_is_tested": "replay",
+  "result": "reject: duplicate event_id (replay)",
+  "note": "rejected by duplicate event_id, not by signature"
+ },
+ {
+  "case": "X6 altered decision after signing",
+  "what_is_tested": "integrity of signed content",
+  "result": "reject: signature invalid or missing",
+  "note": "rejected: signature covers decision"
+ },
+ {
+  "case": "X7 repeated requests past budget",
+  "what_is_tested": "rate limit on signing",
+  "result": "signing budget exhausted for actor",
+  "note": "budget of 5 per actor; calls 1-5 signed deny events matching authoritative decision"
+ }
+]

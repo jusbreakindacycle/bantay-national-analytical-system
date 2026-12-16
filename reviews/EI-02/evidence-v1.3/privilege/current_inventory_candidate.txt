@@ -1,0 +1,31 @@
+# Privilege inventory: database bantay_candidate_rerun (candidate fix, fresh migration + seed), PostgreSQL 16.15, read-only queries
+## 1. Roles (non-system)
+bantay|f|f|t|t|f|t
+bantay_app|f|f|f|t|f|t
+bantay_migrator|f|f|f|t|f|t
+bantay_owner|f|f|f|t|f|t
+postgres|t|t|t|t|t|t
+## 2. Role memberships
+pg_read_all_settings|pg_monitor
+pg_read_all_stats|pg_monitor
+pg_stat_scan_tables|pg_monitor
+## 3. Database owner and CONNECT/TEMP/CREATE
+bantay_candidate_rerun|bantay|
+## 4. Schema public owner and ACL
+public|pg_database_owner|{pg_database_owner=UC/pg_database_owner,=U/pg_database_owner}
+## 5. Tables: owner, ACL
+alembic_version|bantay|
+audit_chain_head|bantay|
+audit_events|bantay|
+policy_decisions|bantay|
+synthetic_actors|bantay|
+synthetic_matters|bantay|
+synthetic_records|bantay|
+## 6. Column-level ACL / sequences
+audit_chain_head_id_seq|bantay|
+## 7. Triggers (name, table, enabled flag: O=origin enabled, D=disabled)
+audit_events_append_only|audit_events|O|CREATE TRIGGER audit_events_append_only BEFORE DELETE OR UPDATE ON public.audit_events FOR EACH ROW EXECUTE FUNCTION bantay_reject_immutable_change()
+policy_decisions_append_only|policy_decisions|O|CREATE TRIGGER policy_decisions_append_only BEFORE DELETE OR UPDATE ON public.policy_decisions FOR EACH ROW EXECUTE FUNCTION bantay_reject_immutable_change()
+## 8. Functions: owner, security definer, search_path config
+bantay_reject_immutable_change|bantay|f|
+## 9. Default privileges

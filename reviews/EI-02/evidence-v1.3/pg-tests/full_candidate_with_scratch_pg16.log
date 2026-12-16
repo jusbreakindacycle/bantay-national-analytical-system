@@ -1,0 +1,61 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0 -- /tmp/claude-0/-home-claude/e428d967-677f-5206-b670-0e914d2f206d/scratchpad/ci_replica/run_candidate_pg16/venv/bin/python
+rootdir: /tmp/claude-0/-home-claude/e428d967-677f-5206-b670-0e914d2f206d/scratchpad/ci_replica/repo_candidate_full/backend
+configfile: pyproject.toml
+testpaths: tests
+plugins: anyio-4.16.0, platformdirs-4.15.1, cov-7.1.0
+collecting ... collected 45 items
+
+tests/test_api_and_audit.py::test_health_reports_database_ready PASSED   [  2%]
+tests/test_api_and_audit.py::test_authorized_synthetic_request_returns_record_and_is_audited PASSED [  4%]
+tests/test_api_and_audit.py::test_missing_actor_is_denied_without_record_content PASSED [  6%]
+tests/test_api_and_audit.py::test_expired_matter_is_denied_and_audited PASSED [  8%]
+tests/test_api_and_audit.py::test_unknown_actor_is_denied_and_audited PASSED [ 11%]
+tests/test_api_and_audit.py::test_viewer_role_is_denied_and_audited PASSED [ 13%]
+tests/test_api_and_audit.py::test_actor_not_assigned_is_denied PASSED    [ 15%]
+tests/test_api_and_audit.py::test_purpose_mismatch_is_denied PASSED      [ 17%]
+tests/test_api_and_audit.py::test_legal_basis_mismatch_is_denied PASSED  [ 20%]
+tests/test_api_and_audit.py::test_resource_outside_approved_scope_is_denied PASSED [ 22%]
+tests/test_api_and_audit.py::test_request_cannot_supply_actor_role_or_action PASSED [ 24%]
+tests/test_api_and_audit.py::test_audit_chain_detects_tampered_event PASSED [ 26%]
+tests/test_api_and_audit.py::test_audit_chain_detects_deleted_event PASSED [ 28%]
+tests/test_api_and_audit.py::test_both_allowed_and_denied_decisions_are_recorded PASSED [ 31%]
+tests/test_fail_closed.py::test_environment_defaults_to_disabled PASSED  [ 33%]
+tests/test_fail_closed.py::test_audit_failure_rolls_back_decision_and_prevents_access PASSED [ 35%]
+tests/test_fail_closed.py::test_api_returns_service_unavailable_when_audit_cannot_persist PASSED [ 37%]
+tests/test_fail_closed.py::test_synthetic_access_route_is_disabled_outside_synthetic_mode PASSED [ 40%]
+tests/test_policy.py::test_fully_scoped_synthetic_request_is_allowed PASSED [ 42%]
+tests/test_policy.py::test_policy_denies_every_missing_or_mismatched_condition[overrides0-environment_not_synthetic] PASSED [ 44%]
+tests/test_policy.py::test_policy_denies_every_missing_or_mismatched_condition[overrides1-actor_unrecognized] PASSED [ 46%]
+tests/test_policy.py::test_policy_denies_every_missing_or_mismatched_condition[overrides2-actor_not_synthetic] PASSED [ 48%]
+tests/test_policy.py::test_policy_denies_every_missing_or_mismatched_condition[overrides3-actor_inactive] PASSED [ 51%]
+tests/test_policy.py::test_policy_denies_every_missing_or_mismatched_condition[overrides4-role_not_permitted] PASSED [ 53%]
+tests/test_policy.py::test_policy_denies_every_missing_or_mismatched_condition[overrides5-matter_not_found] PASSED [ 55%]
+tests/test_policy.py::test_policy_denies_every_missing_or_mismatched_condition[overrides6-matter_not_synthetic] PASSED [ 57%]
+tests/test_policy.py::test_policy_denies_every_missing_or_mismatched_condition[overrides7-matter_not_approved] PASSED [ 60%]
+tests/test_policy.py::test_policy_denies_every_missing_or_mismatched_condition[overrides8-matter_expired] PASSED [ 62%]
+tests/test_policy.py::test_policy_denies_every_missing_or_mismatched_condition[overrides9-actor_not_assigned] PASSED [ 64%]
+tests/test_policy.py::test_policy_denies_every_missing_or_mismatched_condition[overrides10-purpose_mismatch] PASSED [ 66%]
+tests/test_policy.py::test_policy_denies_every_missing_or_mismatched_condition[overrides11-legal_basis_mismatch] PASSED [ 68%]
+tests/test_policy.py::test_policy_denies_every_missing_or_mismatched_condition[overrides12-action_not_allowed] PASSED [ 71%]
+tests/test_policy.py::test_policy_denies_every_missing_or_mismatched_condition[overrides13-resource_out_of_scope] PASSED [ 73%]
+tests/test_policy.py::test_expiry_at_exact_request_time_is_denied PASSED [ 75%]
+tests/test_postgres_append_only.py::test_postgresql_rejects_mutation_and_deletion_of_decisions_and_audit_events PASSED [ 77%]
+tests/test_seed_and_migrations.py::test_synthetic_seed_is_idempotent PASSED [ 80%]
+tests/test_seed_and_migrations.py::test_alembic_migration_applies_to_clean_sqlite_database PASSED [ 82%]
+tests/test_seed_and_migrations.py::test_synthetic_seed_refuses_non_synthetic_environment PASSED [ 84%]
+tests/test_zz_candidate_validation.py::test_api_allowed_creates_exactly_one_decision_and_one_event PASSED [ 86%]
+tests/test_zz_candidate_validation.py::test_api_denied_records_one_decision_and_one_event_and_no_record_content PASSED [ 88%]
+tests/test_zz_candidate_validation.py::test_audit_insert_failure_rolls_back_decision PASSED [ 91%]
+tests/test_zz_candidate_validation.py::test_audit_failure_after_flush_rolls_back_flushed_rows PASSED [ 93%]
+tests/test_zz_candidate_validation.py::test_foreign_key_still_enforced_on_postgresql PASSED [ 95%]
+tests/test_zz_candidate_validation.py::test_repeated_api_calls_produce_no_duplicate_events PASSED [ 97%]
+tests/test_zz_candidate_validation.py::test_chain_verifies_after_api_and_concurrent_writes PASSED [100%]
+
+=============================== warnings summary ===============================
+../../run_candidate_pg16/venv/lib/python3.13/site-packages/fastapi/testclient.py:1
+  /tmp/claude-0/-home-claude/e428d967-677f-5206-b670-0e914d2f206d/scratchpad/ci_replica/run_candidate_pg16/venv/lib/python3.13/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================== 45 passed, 1 warning in 0.84s =========================

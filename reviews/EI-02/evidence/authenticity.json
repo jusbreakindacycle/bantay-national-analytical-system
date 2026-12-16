@@ -1,0 +1,44 @@
+[
+ {
+  "scenario": "H0 honest event",
+  "capability": "signing boundary",
+  "verifier_result": "accept: valid signature from trusted key",
+  "note": "baseline"
+ },
+ {
+  "scenario": "A1 forged row, valid hash chain, unsigned",
+  "capability": "database owner (INSERT + head UPDATE)",
+  "verifier_result": "reject: unsigned",
+  "note": "hash-chain-only result: chain PASS; signature requirement blocks it"
+ },
+ {
+  "scenario": "A2 forged row signed with attacker-held key",
+  "capability": "database owner, no signing key",
+  "verifier_result": "reject: no trusted key verifies this signature",
+  "note": "key not in trust store"
+ },
+ {
+  "scenario": "A3 key readable by application process",
+  "capability": "application process compromise",
+  "verifier_result": "accept: valid signature from trusted key",
+  "note": "signature valid: whoever can read the key can sign anything"
+ },
+ {
+  "scenario": "A4 tamper + recompute hash, keep old signature",
+  "capability": "database owner",
+  "verifier_result": "reject: no trusted key verifies this signature",
+  "note": "signature covers the content, so the rewrite is caught"
+ },
+ {
+  "scenario": "A5 replay genuine signature at new position",
+  "capability": "database owner",
+  "verifier_result": "reject: no trusted key verifies this signature",
+  "note": "signature covers prior hash and payload"
+ },
+ {
+  "scenario": "A6 compromised signer signs false decision",
+  "capability": "signer key holder",
+  "verifier_result": "accept: valid signature from trusted key",
+  "note": "accepted: authenticity of the signer is not correctness of the content"
+ }
+]

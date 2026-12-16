@@ -1,0 +1,4 @@
+SKIPPED [1] tests/test_zz_candidate_validation.py:124: PostgreSQL only
+SKIPPED [1] tests/test_zz_candidate_validation.py:137: PostgreSQL only
+SKIPPED [1] tests/test_zz_candidate_validation.py:152: PostgreSQL only
+37 passed, 8 skipped, 1 warning in 0.71s

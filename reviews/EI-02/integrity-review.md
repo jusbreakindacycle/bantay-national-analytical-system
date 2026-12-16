@@ -140,3 +140,12 @@ The four unpatched failures are all `AuditPersistenceError` raised from HTTP 503
 - PostgreSQL 16.15 was used; CI uses PostgreSQL 17. Behavior difference was not tested.
 - The authenticity experiment is a model in one Python process, not a deployed key-custody system.
 - Single-model work. No independent reproduction.
+
+## Addendum 3 (2026-12-16): corrections to earlier counts
+
+- Pristine `dc7efa3`: 38 collected; without a PostgreSQL URL, 37 passed and 1 skipped (the PostgreSQL test).
+- Candidate + scratch: 45 collected; without a PostgreSQL URL, 37 passed and 8 skipped (the same 1 plus 7 scratch PostgreSQL tests).
+- With a PostgreSQL 16.15 URL: pristine 38 passed; candidate 38 passed (CI replica) and 45 passed with scratch (full run).
+- Scratch production-path tests: pristine 3 passed, 4 failed (HTTP 503, `AuditPersistenceError`); candidate 7 passed.
+- A foreign-key scratch test was initially data-dependent (it copied an existing event). It was rewritten to be self-contained. Source of the candidate was not changed.
+- Details, commands, and exit codes: `reviews/EI-02/reconciliation-v1.3.md`.

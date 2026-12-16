@@ -1,0 +1,11 @@
+C00 {"attack": "control: untouched baseline", "internal_verify": true, "checkpoint_seq7_matches": true, "receipts_missing_from_db": 0, "events_without_receipt": 0, "events": 10}
+C01 {"attack": "modify event 5 content, no rehash", "internal_verify": false, "checkpoint_seq7_matches": true, "receipts_missing_from_db": 0, "events_without_receipt": 0, "events": 10}
+C02 {"attack": "delete middle event 5, head unchanged", "internal_verify": false, "checkpoint_seq7_matches": true, "receipts_missing_from_db": 1, "events_without_receipt": 0, "events": 9}
+C03 {"attack": "delete last event 10 and reset head to 9", "internal_verify": true, "checkpoint_seq7_matches": true, "receipts_missing_from_db": 1, "events_without_receipt": 0, "events": 9}
+C04 {"attack": "swap sequences 3 and 4 (no rehash)", "internal_verify": false, "checkpoint_seq7_matches": true, "receipts_missing_from_db": 0, "events_without_receipt": 0, "events": 10}
+C05 {"attack": "fabricated event via real ledger code, valid chain, no matching receipt", "internal_verify": true, "checkpoint_seq7_matches": true, "receipts_missing_from_db": 0, "events_without_receipt": 1, "events": 11}
+C06 {"attack": "rewrite event 5 and rebuild suffix and head (consistent chain)", "internal_verify": true, "checkpoint_seq7_matches": false, "receipts_missing_from_db": 0, "events_without_receipt": 0, "events": 10}
+C07 {"attack": "omit events 8-10 after checkpoint 7, reset head to 7", "internal_verify": true, "checkpoint_seq7_matches": true, "receipts_missing_from_db": 3, "events_without_receipt": 0, "events": 7}
+C08 {"attack": "delete last event 10, head left at 10", "internal_verify": false, "checkpoint_seq7_matches": true, "receipts_missing_from_db": 1, "events_without_receipt": 0, "events": 9}
+C09 {"attack": "raw INSERT of event 11 with made-up hash, head updated", "internal_verify": false, "checkpoint_seq7_matches": true, "receipts_missing_from_db": 0, "events_without_receipt": 0, "events": 11}
+written

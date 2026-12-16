@@ -1,0 +1,645 @@
+﻿2026-12-15T03:53:12.0299734Z Current runner version: '2.338.2'
+2026-12-15T03:53:12.0319686Z ##[group]Runner Image Provisioner
+2026-12-15T03:53:12.0320439Z Hosted Compute Agent
+2026-12-15T03:53:12.0321031Z Version: 20261111.635
+2026-12-15T03:53:12.0321544Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-12-15T03:53:12.0322163Z Build Date: 2026-11-11T01:49:01Z
+2026-12-15T03:53:12.0322733Z Worker ID: {924f5d71-8b6c-43ec-bba3-a15e5ff1e8c6}
+2026-12-15T03:53:12.0323307Z Region: westus3
+2026-12-15T03:53:12.0323831Z Cloud: Azure
+2026-12-15T03:53:12.0324268Z ##[endgroup]
+2026-12-15T03:53:12.0325511Z ##[group]Operating System
+2026-12-15T03:53:12.0326133Z Ubuntu
+2026-12-15T03:53:12.0326557Z 26.04.1
+2026-12-15T03:53:12.0327041Z LTS
+2026-12-15T03:53:12.0327481Z ##[endgroup]
+2026-12-15T03:53:12.0327926Z ##[group]Runner Image
+2026-12-15T03:53:12.0328463Z Image: ubuntu-26.04
+2026-12-15T03:53:12.0328927Z Version: 20261129.15.1
+2026-12-15T03:53:12.0329987Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md
+2026-12-15T03:53:12.0331165Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15
+2026-12-15T03:53:12.0331993Z ##[endgroup]
+2026-12-15T03:53:12.0332928Z ##[group]GITHUB_TOKEN Permissions
+2026-12-15T03:53:12.0334489Z Contents: read
+2026-12-15T03:53:12.0334974Z Metadata: read
+2026-12-15T03:53:12.0335638Z ##[endgroup]
+2026-12-15T03:53:12.0337332Z Secret source: Actions
+2026-12-15T03:53:12.0338149Z Cache mode: write
+2026-12-15T03:53:12.0338708Z Prepare workflow directory
+2026-12-15T03:53:12.0683674Z Prepare all required actions
+2026-12-15T03:53:12.0737991Z Getting action download info
+2026-12-15T03:53:12.4376218Z Download action repository 'actions/setup-python@v6' (SHA:ece7cb06caefa5fff74198d8649806c4678c61a1)
+2026-12-15T03:53:12.6764224Z Complete job name: Backend quality and PostgreSQL migration
+2026-12-15T03:53:12.7296956Z ##[group]Checking docker version
+2026-12-15T03:53:12.7307626Z ##[command]/usr/bin/docker version --format '{{.Server.APIVersion}}'
+2026-12-15T03:53:12.8226315Z '1.54'
+2026-12-15T03:53:12.8242783Z Docker daemon API version: '1.54'
+2026-12-15T03:53:12.8243459Z ##[command]/usr/bin/docker version --format '{{.Client.APIVersion}}'
+2026-12-15T03:53:12.8401638Z '1.54'
+2026-12-15T03:53:12.8416489Z Docker client API version: '1.54'
+2026-12-15T03:53:12.8421191Z ##[endgroup]
+2026-12-15T03:53:12.8423758Z ##[group]Clean up resources from previous jobs
+2026-12-15T03:53:12.8428459Z ##[command]/usr/bin/docker ps --all --quiet --no-trunc --filter "label=328edc"
+2026-12-15T03:53:12.8569482Z ##[command]/usr/bin/docker network prune --force --filter "label=328edc"
+2026-12-15T03:53:12.8697221Z ##[endgroup]
+2026-12-15T03:53:12.8697715Z ##[group]Create local container network
+2026-12-15T03:53:12.8706545Z ##[command]/usr/bin/docker network create --label 328edc github_network_29aabc5d6d5e445282dbe263904ad3e7
+2026-12-15T03:53:12.9192689Z f0958dac58b59f207a5d29ccf2426585c221cf0ab5bfb03e03918c0c49bb2081
+2026-12-15T03:53:12.9214751Z ##[endgroup]
+2026-12-15T03:53:12.9236840Z ##[group]Starting postgres service container
+2026-12-15T03:53:12.9254567Z ##[command]/usr/bin/docker pull postgres:17-alpine
+2026-12-15T03:53:13.6706417Z 17-alpine: Pulling from library/postgres
+2026-12-15T03:53:13.8730861Z 916b0eb93fde: Pulling fs layer
+2026-12-15T03:53:13.8732071Z 171522d3f39a: Pulling fs layer
+2026-12-15T03:53:13.8732871Z 91a38d14e48c: Pulling fs layer
+2026-12-15T03:53:13.8733622Z 9e1bad0720cc: Pulling fs layer
+2026-12-15T03:53:13.8735013Z 24ffd0f373df: Pulling fs layer
+2026-12-15T03:53:13.8735961Z fe535386b763: Pulling fs layer
+2026-12-15T03:53:13.8736712Z 3df561f1dda2: Pulling fs layer
+2026-12-15T03:53:13.8737505Z f2de117a268f: Pulling fs layer
+2026-12-15T03:53:13.8738213Z 6ebf3eb55fed: Pulling fs layer
+2026-12-15T03:53:14.0411493Z 3df561f1dda2: Download complete
+2026-12-15T03:53:14.0412684Z 171522d3f39a: Download complete
+2026-12-15T03:53:14.1411975Z 916b0eb93fde: Download complete
+2026-12-15T03:53:14.1416339Z 9e1bad0720cc: Download complete
+2026-12-15T03:53:14.1419184Z f2de117a268f: Download complete
+2026-12-15T03:53:14.1420492Z 6ebf3eb55fed: Download complete
+2026-12-15T03:53:14.1427817Z 91a38d14e48c: Download complete
+2026-12-15T03:53:14.1429803Z 24ffd0f373df: Download complete
+2026-12-15T03:53:14.2414962Z 51d2abc4df16: Download complete
+2026-12-15T03:53:14.3422581Z 85e7aefb2297: Download complete
+2026-12-15T03:53:14.3447288Z 916b0eb93fde: Pull complete
+2026-12-15T03:53:14.3487289Z f2de117a268f: Pull complete
+2026-12-15T03:53:14.3507592Z 91a38d14e48c: Pull complete
+2026-12-15T03:53:14.3517855Z 24ffd0f373df: Pull complete
+2026-12-15T03:53:14.9404733Z fe535386b763: Download complete
+2026-12-15T03:53:16.3057069Z 3df561f1dda2: Pull complete
+2026-12-15T03:53:16.3063660Z 171522d3f39a: Pull complete
+2026-12-15T03:53:16.3073292Z 9e1bad0720cc: Pull complete
+2026-12-15T03:53:16.3092710Z 6ebf3eb55fed: Pull complete
+2026-12-15T03:53:16.3119124Z fe535386b763: Pull complete
+2026-12-15T03:53:16.3129018Z Digest: sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+2026-12-15T03:53:16.3143697Z Status: Downloaded newer image for postgres:17-alpine
+2026-12-15T03:53:16.3144660Z docker.io/library/postgres:17-alpine
+2026-12-15T03:53:16.3197588Z ##[command]/usr/bin/docker create --name 6f7e8be2fef24ee4841403006b4145a2_postgres17alpine_e0ecca --label 328edc --network github_network_29aabc5d6d5e445282dbe263904ad3e7 --network-alias postgres -p 5432:5432 --health-cmd "pg_isready -U bantay -d bantay" --health-interval 5s --health-timeout 3s --health-retries 20 -e "POSTGRES_DB=bantay" -e "POSTGRES_USER=bantay" -e "POSTGRES_PASSWORD=<REDACTED>" -e GITHUB_ACTIONS=true -e CI=true postgres:17-alpine
+2026-12-15T03:53:19.3860207Z 8b214319a553155aaa0c750adb255216c2fa338621147c735c444535563414fe
+2026-12-15T03:53:19.3883899Z ##[command]/usr/bin/docker start 8b214319a553155aaa0c750adb255216c2fa338621147c735c444535563414fe
+2026-12-15T03:53:19.7302659Z 8b214319a553155aaa0c750adb255216c2fa338621147c735c444535563414fe
+2026-12-15T03:53:19.7323189Z ##[command]/usr/bin/docker ps --all --filter id=8b214319a553155aaa0c750adb255216c2fa338621147c735c444535563414fe --filter status=running --no-trunc --format "{{.ID}} {{.Status}}"
+2026-12-15T03:53:19.7569794Z 8b214319a553155aaa0c750adb255216c2fa338621147c735c444535563414fe Up Less than a second (health: starting)
+2026-12-15T03:53:19.7594528Z ##[command]/usr/bin/docker port 8b214319a553155aaa0c750adb255216c2fa338621147c735c444535563414fe
+2026-12-15T03:53:19.7729842Z 5432/tcp -> 0.0.0.0:5432
+2026-12-15T03:53:19.7730571Z 5432/tcp -> [::]:5432
+2026-12-15T03:53:19.7778730Z ##[endgroup]
+2026-12-15T03:53:19.7786358Z ##[group]Waiting for all services to be ready
+2026-12-15T03:53:19.7797944Z ##[command]/usr/bin/docker inspect --format="{{if .Config.Healthcheck}}{{print .State.Health.Status}}{{end}}" 8b214319a553155aaa0c750adb255216c2fa338621147c735c444535563414fe
+2026-12-15T03:53:19.7942285Z starting
+2026-12-15T03:53:19.7965860Z postgres service is starting, waiting 2 seconds before checking again.
+2026-12-15T03:53:21.7971860Z ##[command]/usr/bin/docker inspect --format="{{if .Config.Healthcheck}}{{print .State.Health.Status}}{{end}}" 8b214319a553155aaa0c750adb255216c2fa338621147c735c444535563414fe
+2026-12-15T03:53:21.8098915Z starting
+2026-12-15T03:53:21.8112423Z postgres service is starting, waiting 3 seconds before checking again.
+2026-12-15T03:53:25.7576538Z ##[command]/usr/bin/docker inspect --format="{{if .Config.Healthcheck}}{{print .State.Health.Status}}{{end}}" 8b214319a553155aaa0c750adb255216c2fa338621147c735c444535563414fe
+2026-12-15T03:53:25.7700853Z healthy
+2026-12-15T03:53:25.7718779Z postgres service is healthy.
+2026-12-15T03:53:25.7719573Z ##[endgroup]
+2026-12-15T03:53:25.7885293Z ##[group]Run set -euo pipefail
+2026-12-15T03:53:25.7885647Z [36;1mset -euo pipefail[0m
+2026-12-15T03:53:25.7885917Z [36;1mbranch="${GITHUB_HEAD_REF:-${GITHUB_REF_NAME}}"[0m
+2026-12-15T03:53:25.7886210Z [36;1mgit init --object-format=sha256[0m
+2026-12-15T03:53:25.7886565Z [36;1mgit remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"[0m
+2026-12-15T03:53:25.7887371Z [36;1mgit -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin "refs/heads/${branch}:refs/remotes/origin/${branch}"[0m
+2026-12-15T03:53:25.7887920Z [36;1mgit checkout --detach "refs/remotes/origin/${branch}"[0m
+2026-12-15T03:53:25.7921483Z shell: /usr/bin/bash -e {0}
+2026-12-15T03:53:25.7921860Z env:
+2026-12-15T03:53:25.7922056Z   BANTAY_ENV: synthetic
+2026-12-15T03:53:25.7922654Z   DATABASE_URL: ***127.0.0.1:5432/bantay
+2026-12-15T03:53:25.7922887Z ##[endgroup]
+2026-12-15T03:53:25.8095769Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-15T03:53:25.8096239Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-15T03:53:25.8096649Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-15T03:53:25.8097134Z hint: call:
+2026-12-15T03:53:25.8097373Z hint:
+2026-12-15T03:53:25.8097698Z hint: 	git config --global init.defaultBranch <name>
+2026-12-15T03:53:25.8098168Z hint:
+2026-12-15T03:53:25.8098536Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-15T03:53:25.8099182Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-15T03:53:25.8099657Z hint:
+2026-12-15T03:53:25.8099896Z hint: 	git branch -m <name>
+2026-12-15T03:53:25.8100093Z hint:
+2026-12-15T03:53:25.8100366Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-15T03:53:25.8100999Z Initialized empty Git repository in /home/runner/work/bantay-national-analytical-system/bantay-national-analytical-system/.git/
+2026-12-15T03:53:26.5678887Z From https://github.com/jusbreakindacycle/bantay-national-analytical-system
+2026-12-15T03:53:26.5679946Z  * [new branch]      feat/ei-02-synthetic-authorization-slice -> origin/feat/ei-02-synthetic-authorization-slice
+2026-12-15T03:53:26.5842616Z HEAD is now at dc7efa3 test: exercise append-only audit trigger with a persisted event
+2026-12-15T03:53:26.5988312Z ##[group]Run actions/setup-python@v6
+2026-12-15T03:53:26.5988587Z with:
+2026-12-15T03:53:26.5988769Z   python-version: 3.13
+2026-12-15T03:53:26.5988961Z   cache: pip
+2026-12-15T03:53:26.5989168Z   cache-dependency-path: backend/pyproject.toml
+2026-12-15T03:53:26.5989419Z   check-latest: false
+2026-12-15T03:53:26.5991490Z   token: ***
+2026-12-15T03:53:26.5991683Z   update-environment: true
+2026-12-15T03:53:26.5991898Z   allow-prereleases: false
+2026-12-15T03:53:26.5992099Z   freethreaded: false
+2026-12-15T03:53:26.5992279Z env:
+2026-12-15T03:53:26.5992439Z   BANTAY_ENV: synthetic
+2026-12-15T03:53:26.5992814Z   DATABASE_URL: ***127.0.0.1:5432/bantay
+2026-12-15T03:53:26.5993034Z ##[endgroup]
+2026-12-15T03:53:26.8351129Z ##[group]Installed versions
+2026-12-15T03:53:26.8432159Z Successfully set up CPython (3.13.18)
+2026-12-15T03:53:26.8432897Z ##[endgroup]
+2026-12-15T03:53:26.8927541Z [command]/opt/hostedtoolcache/Python/3.13.18/x64/bin/pip cache dir
+2026-12-15T03:53:28.5739171Z /home/runner/.cache/pip
+2026-12-15T03:53:28.8106904Z pip cache is not found
+2026-12-15T03:53:28.8258865Z ##[group]Run python -m pip install -e '.[dev]'
+2026-12-15T03:53:28.8259167Z [36;1mpython -m pip install -e '.[dev]'[0m
+2026-12-15T03:53:28.8290700Z shell: /usr/bin/bash -e {0}
+2026-12-15T03:53:28.8290926Z env:
+2026-12-15T03:53:28.8291095Z   BANTAY_ENV: synthetic
+2026-12-15T03:53:28.8291548Z   DATABASE_URL: ***127.0.0.1:5432/bantay
+2026-12-15T03:53:28.8291830Z   pythonLocation: /opt/hostedtoolcache/Python/3.13.18/x64
+2026-12-15T03:53:28.8292209Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.13.18/x64/lib/pkgconfig
+2026-12-15T03:53:28.8292552Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.13.18/x64
+2026-12-15T03:53:28.8292855Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.13.18/x64
+2026-12-15T03:53:28.8293165Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.13.18/x64
+2026-12-15T03:53:28.8293470Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.13.18/x64/lib
+2026-12-15T03:53:28.8293733Z ##[endgroup]
+2026-12-15T03:53:30.3427041Z Obtaining file:///home/runner/work/bantay-national-analytical-system/bantay-national-analytical-system/backend
+2026-12-15T03:53:30.3436483Z   Installing build dependencies: started
+2026-12-15T03:53:31.2927896Z   Installing build dependencies: finished with status 'done'
+2026-12-15T03:53:31.2933038Z   Checking if build backend supports build_editable: started
+2026-12-15T03:53:31.6159059Z   Checking if build backend supports build_editable: finished with status 'done'
+2026-12-15T03:53:31.6171181Z   Getting requirements to build editable: started
+2026-12-15T03:53:31.9035699Z   Getting requirements to build editable: finished with status 'done'
+2026-12-15T03:53:31.9043805Z   Preparing editable metadata (pyproject.toml): started
+2026-12-15T03:53:32.0608775Z   Preparing editable metadata (pyproject.toml): finished with status 'done'
+2026-12-15T03:53:32.1164014Z Collecting alembic<2.0,>=1.18.4 (from bantay-api==0.1.0)
+2026-12-15T03:53:32.1545067Z   Downloading alembic-1.20.1-py3-none-any.whl.metadata (7.3 kB)
+2026-12-15T03:53:32.2011369Z Collecting fastapi<0.169,>=0.128.2 (from bantay-api==0.1.0)
+2026-12-15T03:53:32.2117926Z   Downloading fastapi-0.168.1-py3-none-any.whl.metadata (27 kB)
+2026-12-15T03:53:32.2373572Z Collecting psycopg<4.0,>=3.2 (from psycopg[binary]<4.0,>=3.2->bantay-api==0.1.0)
+2026-12-15T03:53:32.2474171Z   Downloading psycopg-3.3.10-py3-none-any.whl.metadata (4.3 kB)
+2026-12-15T03:53:32.4808746Z Collecting sqlalchemy<2.1,>=2.0.50 (from bantay-api==0.1.0)
+2026-12-15T03:53:32.4917181Z   Downloading sqlalchemy-2.0.59-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl.metadata (9.6 kB)
+2026-12-15T03:53:32.5173231Z Collecting uvicorn<1.0,>=0.35 (from uvicorn[standard]<1.0,>=0.35->bantay-api==0.1.0)
+2026-12-15T03:53:32.5271776Z   Downloading uvicorn-0.57.0-py3-none-any.whl.metadata (6.8 kB)
+2026-12-15T03:53:32.5473552Z Collecting httpx<1.0,>=0.28.1 (from bantay-api==0.1.0)
+2026-12-15T03:53:32.5570530Z   Downloading httpx-0.29.0-py3-none-any.whl.metadata (7.1 kB)
+2026-12-15T03:53:32.6349793Z Collecting mypy<2.0,>=1.19 (from bantay-api==0.1.0)
+2026-12-15T03:53:32.6457082Z   Downloading mypy-1.20.2-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl.metadata (2.4 kB)
+2026-12-15T03:53:32.6646623Z Collecting pip-audit<3.0,>=2.9 (from bantay-api==0.1.0)
+2026-12-15T03:53:32.6745753Z   Downloading pip_audit-2.10.1-py3-none-any.whl.metadata (28 kB)
+2026-12-15T03:53:32.7165820Z Collecting pytest<10.0,>=9.0 (from bantay-api==0.1.0)
+2026-12-15T03:53:32.7262576Z   Downloading pytest-9.2.0-py3-none-any.whl.metadata (7.9 kB)
+2026-12-15T03:53:32.7442149Z Collecting pytest-cov<8.0,>=7.0 (from bantay-api==0.1.0)
+2026-12-15T03:53:32.7540191Z   Downloading pytest_cov-7.1.0-py3-none-any.whl.metadata (32 kB)
+2026-12-15T03:53:32.9888669Z Collecting ruff<1.0,>=0.14 (from bantay-api==0.1.0)
+2026-12-15T03:53:32.9990170Z   Downloading ruff-0.17.7-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl.metadata (20 kB)
+2026-12-15T03:53:33.0200140Z Collecting Mako (from alembic<2.0,>=1.18.4->bantay-api==0.1.0)
+2026-12-15T03:53:33.0301039Z   Downloading mako-1.4.3-py3-none-any.whl.metadata (2.9 kB)
+2026-12-15T03:53:33.0484576Z Collecting typing-extensions>=4.12 (from alembic<2.0,>=1.18.4->bantay-api==0.1.0)
+2026-12-15T03:53:33.0583043Z   Downloading typing_extensions-4.16.0-py3-none-any.whl.metadata (3.3 kB)
+2026-12-15T03:53:33.1202805Z Collecting starlette>=1.6.0 (from fastapi<0.169,>=0.128.2->bantay-api==0.1.0)
+2026-12-15T03:53:33.1305779Z   Downloading starlette-1.10.0-py3-none-any.whl.metadata (6.6 kB)
+2026-12-15T03:53:33.1503571Z Collecting anyio>=4.1.0 (from fastapi<0.169,>=0.128.2->bantay-api==0.1.0)
+2026-12-15T03:53:33.1601764Z   Downloading anyio-4.16.0-py3-none-any.whl.metadata (4.7 kB)
+2026-12-15T03:53:33.2366459Z Collecting pydantic>=2.9.0 (from fastapi<0.169,>=0.128.2->bantay-api==0.1.0)
+2026-12-15T03:53:33.2466028Z   Downloading pydantic-2.14.4-py3-none-any.whl.metadata (143 kB)
+2026-12-15T03:53:33.2770283Z Collecting typing-inspection>=0.4.2 (from fastapi<0.169,>=0.128.2->bantay-api==0.1.0)
+2026-12-15T03:53:33.2870262Z   Downloading typing_inspection-0.4.5-py3-none-any.whl.metadata (2.6 kB)
+2026-12-15T03:53:33.3021703Z Collecting annotated-doc>=0.0.2 (from fastapi<0.169,>=0.128.2->bantay-api==0.1.0)
+2026-12-15T03:53:33.3137723Z   Downloading annotated_doc-0.0.7-py3-none-any.whl.metadata (6.4 kB)
+2026-12-15T03:53:33.3388269Z Collecting opentelemetry-api>=1.44.0 (from fastapi<0.169,>=0.128.2->bantay-api==0.1.0)
+2026-12-15T03:53:33.3493914Z   Downloading opentelemetry_api-1.46.1-py3-none-any.whl.metadata (1.5 kB)
+2026-12-15T03:53:33.3699543Z Collecting certifi (from httpx<1.0,>=0.28.1->bantay-api==0.1.0)
+2026-12-15T03:53:33.3799756Z   Downloading certifi-2026.11.20-py3-none-any.whl.metadata (2.5 kB)
+2026-12-15T03:53:33.4083812Z Collecting httpcore==1.* (from httpx<1.0,>=0.28.1->bantay-api==0.1.0)
+2026-12-15T03:53:33.4181420Z   Downloading httpcore-1.0.9-py3-none-any.whl.metadata (21 kB)
+2026-12-15T03:53:33.4369931Z Collecting idna (from httpx<1.0,>=0.28.1->bantay-api==0.1.0)
+2026-12-15T03:53:33.4470708Z   Downloading idna-3.22-py3-none-any.whl.metadata (7.2 kB)
+2026-12-15T03:53:33.4628587Z Collecting h11>=0.16 (from httpcore==1.*->httpx<1.0,>=0.28.1->bantay-api==0.1.0)
+2026-12-15T03:53:33.4747382Z   Downloading h11-0.16.0-py3-none-any.whl.metadata (8.3 kB)
+2026-12-15T03:53:33.5091540Z Collecting mypy_extensions>=1.0.0 (from mypy<2.0,>=1.19->bantay-api==0.1.0)
+2026-12-15T03:53:33.5254097Z   Downloading mypy_extensions-1.2.0-py3-none-any.whl.metadata (1.1 kB)
+2026-12-15T03:53:33.5411423Z Collecting pathspec>=1.0.0 (from mypy<2.0,>=1.19->bantay-api==0.1.0)
+2026-12-15T03:53:33.5515907Z   Downloading pathspec-1.1.1-py3-none-any.whl.metadata (14 kB)
+2026-12-15T03:53:33.6487049Z Collecting librt>=0.8.0 (from mypy<2.0,>=1.19->bantay-api==0.1.0)
+2026-12-15T03:53:33.6589204Z   Downloading librt-0.17.0-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl.metadata (1.3 kB)
+2026-12-15T03:53:33.6762698Z Collecting CacheControl>=0.13.0 (from CacheControl[filecache]>=0.13.0->pip-audit<3.0,>=2.9->bantay-api==0.1.0)
+2026-12-15T03:53:33.6862474Z   Downloading cachecontrol-0.15.0-py3-none-any.whl.metadata (2.5 kB)
+2026-12-15T03:53:33.7121865Z Collecting cyclonedx-python-lib<12,>=5 (from pip-audit<3.0,>=2.9->bantay-api==0.1.0)
+2026-12-15T03:53:33.7222263Z   Downloading cyclonedx_python_lib-11.14.0-py3-none-any.whl.metadata (6.9 kB)
+2026-12-15T03:53:33.7512059Z Collecting packaging>=23.0.0 (from pip-audit<3.0,>=2.9->bantay-api==0.1.0)
+2026-12-15T03:53:33.7613741Z   Downloading packaging-26.4-py3-none-any.whl.metadata (3.5 kB)
+2026-12-15T03:53:33.7780722Z Collecting pip-api>=0.0.28 (from pip-audit<3.0,>=2.9->bantay-api==0.1.0)
+2026-12-15T03:53:33.7881682Z   Downloading pip_api-0.0.35-py3-none-any.whl.metadata (17 kB)
+2026-12-15T03:53:33.8050886Z Collecting pip-requirements-parser>=32.0.0 (from pip-audit<3.0,>=2.9->bantay-api==0.1.0)
+2026-12-15T03:53:33.8147966Z   Downloading pip_requirements_parser-32.0.1-py3-none-any.whl.metadata (9.3 kB)
+2026-12-15T03:53:33.8364655Z Collecting requests>=2.31.0 (from pip-audit<3.0,>=2.9->bantay-api==0.1.0)
+2026-12-15T03:53:33.8462297Z   Downloading requests-2.34.2-py3-none-any.whl.metadata (4.8 kB)
+2026-12-15T03:53:33.8742269Z Collecting rich>=12.4 (from pip-audit<3.0,>=2.9->bantay-api==0.1.0)
+2026-12-15T03:53:33.8840741Z   Downloading rich-15.0.0-py3-none-any.whl.metadata (18 kB)
+2026-12-15T03:53:33.9339627Z Collecting tomli>=2.2.1 (from pip-audit<3.0,>=2.9->bantay-api==0.1.0)
+2026-12-15T03:53:33.9445690Z   Downloading tomli-2.5.0-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl.metadata (10 kB)
+2026-12-15T03:53:33.9597983Z Collecting tomli-w>=1.2.0 (from pip-audit<3.0,>=2.9->bantay-api==0.1.0)
+2026-12-15T03:53:33.9695491Z   Downloading tomli_w-1.2.0-py3-none-any.whl.metadata (5.7 kB)
+2026-12-15T03:53:33.9911147Z Collecting platformdirs>=4.2.0 (from pip-audit<3.0,>=2.9->bantay-api==0.1.0)
+2026-12-15T03:53:34.0007944Z   Downloading platformdirs-4.15.1-py3-none-any.whl.metadata (5.7 kB)
+2026-12-15T03:53:34.0193589Z Collecting license-expression<31,>=30 (from cyclonedx-python-lib<12,>=5->pip-audit<3.0,>=2.9->bantay-api==0.1.0)
+2026-12-15T03:53:34.0292064Z   Downloading license_expression-30.4.4-py3-none-any.whl.metadata (11 kB)
+2026-12-15T03:53:34.0484087Z Collecting packageurl-python<2,>=0.11 (from cyclonedx-python-lib<12,>=5->pip-audit<3.0,>=2.9->bantay-api==0.1.0)
+2026-12-15T03:53:34.0583532Z   Downloading packageurl_python-0.17.6-py3-none-any.whl.metadata (5.1 kB)
+2026-12-15T03:53:34.0777986Z Collecting py-serializable<3,>=2.1.0 (from cyclonedx-python-lib<12,>=5->pip-audit<3.0,>=2.9->bantay-api==0.1.0)
+2026-12-15T03:53:34.0875543Z   Downloading py_serializable-2.2.0-py3-none-any.whl.metadata (4.5 kB)
+2026-12-15T03:53:34.1033809Z Collecting sortedcontainers<3,>=2.4.0 (from cyclonedx-python-lib<12,>=5->pip-audit<3.0,>=2.9->bantay-api==0.1.0)
+2026-12-15T03:53:34.1134724Z   Downloading sortedcontainers-2.4.0-py2.py3-none-any.whl.metadata (10 kB)
+2026-12-15T03:53:34.1303581Z Collecting boolean.py>=4.0 (from license-expression<31,>=30->cyclonedx-python-lib<12,>=5->pip-audit<3.0,>=2.9->bantay-api==0.1.0)
+2026-12-15T03:53:34.1403360Z   Downloading boolean_py-5.0-py3-none-any.whl.metadata (2.3 kB)
+2026-12-15T03:53:34.2651714Z Collecting psycopg-binary==3.3.10 (from psycopg[binary]<4.0,>=3.2->bantay-api==0.1.0)
+2026-12-15T03:53:34.2753198Z   Downloading psycopg_binary-3.3.10-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl.metadata (2.7 kB)
+2026-12-15T03:53:34.2921333Z Collecting defusedxml<0.8.0,>=0.7.1 (from py-serializable<3,>=2.1.0->cyclonedx-python-lib<12,>=5->pip-audit<3.0,>=2.9->bantay-api==0.1.0)
+2026-12-15T03:53:34.3023974Z   Downloading defusedxml-0.7.1-py2.py3-none-any.whl.metadata (32 kB)
+2026-12-15T03:53:34.3196653Z Collecting iniconfig>=2 (from pytest<10.0,>=9.0->bantay-api==0.1.0)
+2026-12-15T03:53:34.3294204Z   Downloading iniconfig-2.3.1-py3-none-any.whl.metadata (2.8 kB)
+2026-12-15T03:53:34.3627308Z Collecting pluggy<2,>=1.6 (from pytest<10.0,>=9.0->bantay-api==0.1.0)
+2026-12-15T03:53:34.3725537Z   Downloading pluggy-1.7.0-py3-none-any.whl.metadata (5.0 kB)
+2026-12-15T03:53:34.3919982Z Collecting pygments>=2.15 (from pytest<10.0,>=9.0->bantay-api==0.1.0)
+2026-12-15T03:53:34.4018562Z   Downloading pygments-2.21.0-py3-none-any.whl.metadata (2.5 kB)
+2026-12-15T03:53:34.7086119Z Collecting coverage>=7.10.6 (from coverage[toml]>=7.10.6->pytest-cov<8.0,>=7.0->bantay-api==0.1.0)
+2026-12-15T03:53:34.7188396Z   Downloading coverage-7.18.0-cp313-cp313-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl.metadata (8.3 kB)
+2026-12-15T03:53:34.8267964Z Collecting greenlet>=1 (from sqlalchemy<2.1,>=2.0.50->bantay-api==0.1.0)
+2026-12-15T03:53:34.8359683Z   Downloading greenlet-3.5.6-cp313-cp313-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl.metadata (3.8 kB)
+2026-12-15T03:53:34.8895785Z Collecting click>=7.0 (from uvicorn<1.0,>=0.35->uvicorn[standard]<1.0,>=0.35->bantay-api==0.1.0)
+2026-12-15T03:53:34.8994741Z   Downloading click-8.5.1-py3-none-any.whl.metadata (2.6 kB)
+2026-12-15T03:53:34.9318046Z Collecting httptools>=0.8.0 (from uvicorn[standard]<1.0,>=0.35->bantay-api==0.1.0)
+2026-12-15T03:53:34.9427949Z   Downloading httptools-0.9.0-cp313-cp313-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl.metadata (3.5 kB)
+2026-12-15T03:53:34.9607424Z Collecting python-dotenv>=0.13 (from uvicorn[standard]<1.0,>=0.35->bantay-api==0.1.0)
+2026-12-15T03:53:34.9711764Z   Downloading python_dotenv-1.2.4-py3-none-any.whl.metadata (29 kB)
+2026-12-15T03:53:35.0243061Z Collecting pyyaml>=5.1 (from uvicorn[standard]<1.0,>=0.35->bantay-api==0.1.0)
+2026-12-15T03:53:35.0347946Z   Downloading pyyaml-6.0.5-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl.metadata (2.3 kB)
+2026-12-15T03:53:35.0696438Z Collecting uvloop>=0.15.1 (from uvicorn[standard]<1.0,>=0.35->bantay-api==0.1.0)
+2026-12-15T03:53:35.0802867Z   Downloading uvloop-0.24.0-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl.metadata (4.9 kB)
+2026-12-15T03:53:35.1378253Z Collecting watchfiles>=0.20 (from uvicorn[standard]<1.0,>=0.35->bantay-api==0.1.0)
+2026-12-15T03:53:35.1479683Z   Downloading watchfiles-1.3.0-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl.metadata (4.9 kB)
+2026-12-15T03:53:35.2435941Z Collecting websockets>=13.0 (from uvicorn[standard]<1.0,>=0.35->bantay-api==0.1.0)
+2026-12-15T03:53:35.2539152Z   Downloading websockets-17.4-cp313-cp313-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl.metadata (6.3 kB)
+2026-12-15T03:53:35.3243091Z Collecting msgpack<2.0.0,>=0.5.2 (from CacheControl>=0.13.0->CacheControl[filecache]>=0.13.0->pip-audit<3.0,>=2.9->bantay-api==0.1.0)
+2026-12-15T03:53:35.3347855Z   Downloading msgpack-1.2.4-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl.metadata (8.3 kB)
+2026-12-15T03:53:35.3628427Z Collecting filelock>=3.8.0 (from CacheControl[filecache]>=0.13.0->pip-audit<3.0,>=2.9->bantay-api==0.1.0)
+2026-12-15T03:53:35.3733219Z   Downloading filelock-4.6.1-py3-none-any.whl.metadata (2.3 kB)
+2026-12-15T03:53:35.3842838Z Requirement already satisfied: pip in /opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages (from pip-api>=0.0.28->pip-audit<3.0,>=2.9->bantay-api==0.1.0) (26.3)
+2026-12-15T03:53:35.4097744Z Collecting pyparsing (from pip-requirements-parser>=32.0.0->pip-audit<3.0,>=2.9->bantay-api==0.1.0)
+2026-12-15T03:53:35.4196974Z   Downloading pyparsing-3.3.3-py3-none-any.whl.metadata (5.9 kB)
+2026-12-15T03:53:35.4364679Z Collecting annotated-types>=0.6.0 (from pydantic>=2.9.0->fastapi<0.169,>=0.128.2->bantay-api==0.1.0)
+2026-12-15T03:53:35.4462579Z   Downloading annotated_types-0.8.0-py3-none-any.whl.metadata (15 kB)
+2026-12-15T03:53:35.9237692Z Collecting pydantic-core==2.50.5 (from pydantic>=2.9.0->fastapi<0.169,>=0.128.2->bantay-api==0.1.0)
+2026-12-15T03:53:35.9339101Z   Downloading pydantic_core-2.50.5-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl.metadata (6.6 kB)
+2026-12-15T03:53:36.0715914Z Collecting charset_normalizer<4,>=2 (from requests>=2.31.0->pip-audit<3.0,>=2.9->bantay-api==0.1.0)
+2026-12-15T03:53:36.0820246Z   Downloading charset_normalizer-3.5.3-cp313-cp313-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl.metadata (43 kB)
+2026-12-15T03:53:36.1069141Z Collecting urllib3<3,>=1.26 (from requests>=2.31.0->pip-audit<3.0,>=2.9->bantay-api==0.1.0)
+2026-12-15T03:53:36.1167812Z   Downloading urllib3-2.8.0-py3-none-any.whl.metadata (7.4 kB)
+2026-12-15T03:53:36.1378553Z Collecting markdown-it-py>=2.2.0 (from rich>=12.4->pip-audit<3.0,>=2.9->bantay-api==0.1.0)
+2026-12-15T03:53:36.1475925Z   Downloading markdown_it_py-4.3.0-py3-none-any.whl.metadata (7.9 kB)
+2026-12-15T03:53:36.1654949Z Collecting mdurl~=0.1 (from markdown-it-py>=2.2.0->rich>=12.4->pip-audit<3.0,>=2.9->bantay-api==0.1.0)
+2026-12-15T03:53:36.1751438Z   Downloading mdurl-0.1.2-py3-none-any.whl.metadata (1.6 kB)
+2026-12-15T03:53:36.2264331Z Collecting MarkupSafe>=2.0 (from Mako->alembic<2.0,>=1.18.4->bantay-api==0.1.0)
+2026-12-15T03:53:36.2362696Z   Downloading markupsafe-3.0.4-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl.metadata (2.7 kB)
+2026-12-15T03:53:36.2513299Z Downloading alembic-1.20.1-py3-none-any.whl (270 kB)
+2026-12-15T03:53:36.2733682Z Downloading fastapi-0.168.1-py3-none-any.whl (164 kB)
+2026-12-15T03:53:36.2858215Z Downloading httpx-0.29.0-py3-none-any.whl (73 kB)
+2026-12-15T03:53:36.2975281Z Downloading httpcore-1.0.9-py3-none-any.whl (78 kB)
+2026-12-15T03:53:36.3131888Z Downloading mypy-1.20.2-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (14.7 MB)
+2026-12-15T03:53:36.4736853Z    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 14.7/14.7 MB 98.9 MB/s  0:00:00
+2026-12-15T03:53:36.4760948Z Downloading pip_audit-2.10.1-py3-none-any.whl (62 kB)
+2026-12-15T03:53:36.4876436Z Downloading cyclonedx_python_lib-11.14.0-py3-none-any.whl (539 kB)
+2026-12-15T03:53:36.4949835Z    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 540.0/540.0 kB 49.7 MB/s  0:00:00
+2026-12-15T03:53:36.5050158Z Downloading license_expression-30.4.4-py3-none-any.whl (120 kB)
+2026-12-15T03:53:36.5171001Z Downloading packageurl_python-0.17.6-py3-none-any.whl (36 kB)
+2026-12-15T03:53:36.5286341Z Downloading psycopg-3.3.10-py3-none-any.whl (228 kB)
+2026-12-15T03:53:36.5404371Z Downloading psycopg_binary-3.3.10-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (3.9 MB)
+2026-12-15T03:53:36.5692473Z    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 3.9/3.9 MB 135.7 MB/s  0:00:00
+2026-12-15T03:53:36.5792372Z Downloading py_serializable-2.2.0-py3-none-any.whl (23 kB)
+2026-12-15T03:53:36.5904776Z Downloading defusedxml-0.7.1-py2.py3-none-any.whl (25 kB)
+2026-12-15T03:53:36.6023790Z Downloading pytest-9.2.0-py3-none-any.whl (411 kB)
+2026-12-15T03:53:36.6253493Z Downloading pluggy-1.7.0-py3-none-any.whl (27 kB)
+2026-12-15T03:53:36.6370488Z Downloading pytest_cov-7.1.0-py3-none-any.whl (22 kB)
+2026-12-15T03:53:36.6485001Z Downloading ruff-0.17.7-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (10.7 MB)
+2026-12-15T03:53:36.7378878Z    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 10.7/10.7 MB 119.6 MB/s  0:00:00
+2026-12-15T03:53:36.7478866Z Downloading sortedcontainers-2.4.0-py2.py3-none-any.whl (29 kB)
+2026-12-15T03:53:36.7592248Z Downloading sqlalchemy-2.0.59-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (3.4 MB)
+2026-12-15T03:53:36.7848959Z    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 3.4/3.4 MB 132.5 MB/s  0:00:00
+2026-12-15T03:53:36.7949698Z Downloading uvicorn-0.57.0-py3-none-any.whl (89 kB)
+2026-12-15T03:53:36.8065388Z Downloading annotated_doc-0.0.7-py3-none-any.whl (5.3 kB)
+2026-12-15T03:53:36.8189071Z Downloading anyio-4.16.0-py3-none-any.whl (134 kB)
+2026-12-15T03:53:36.8307126Z Downloading boolean_py-5.0-py3-none-any.whl (26 kB)
+2026-12-15T03:53:36.8422256Z Downloading cachecontrol-0.15.0-py3-none-any.whl (22 kB)
+2026-12-15T03:53:36.8536947Z Downloading msgpack-1.2.4-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (469 kB)
+2026-12-15T03:53:36.8674574Z Downloading click-8.5.1-py3-none-any.whl (126 kB)
+2026-12-15T03:53:36.8925010Z Downloading coverage-7.18.0-cp313-cp313-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl (265 kB)
+2026-12-15T03:53:36.9059767Z Downloading filelock-4.6.1-py3-none-any.whl (250 kB)
+2026-12-15T03:53:36.9177993Z Downloading greenlet-3.5.6-cp313-cp313-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl (623 kB)
+2026-12-15T03:53:36.9229124Z    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 623.8/623.8 kB 107.8 MB/s  0:00:00
+2026-12-15T03:53:36.9327986Z Downloading h11-0.16.0-py3-none-any.whl (37 kB)
+2026-12-15T03:53:36.9443704Z Downloading httptools-0.9.0-cp313-cp313-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl (520 kB)
+2026-12-15T03:53:36.9575844Z Downloading idna-3.22-py3-none-any.whl (70 kB)
+2026-12-15T03:53:36.9690014Z Downloading iniconfig-2.3.1-py3-none-any.whl (7.6 kB)
+2026-12-15T03:53:36.9802904Z Downloading librt-0.17.0-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (622 kB)
+2026-12-15T03:53:36.9848326Z    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 622.8/622.8 kB 127.3 MB/s  0:00:00
+2026-12-15T03:53:36.9946028Z Downloading mypy_extensions-1.2.0-py3-none-any.whl (5.1 kB)
+2026-12-15T03:53:37.0082499Z Downloading opentelemetry_api-1.46.1-py3-none-any.whl (65 kB)
+2026-12-15T03:53:37.0197749Z Downloading packaging-26.4-py3-none-any.whl (140 kB)
+2026-12-15T03:53:37.0313436Z Downloading pathspec-1.1.1-py3-none-any.whl (57 kB)
+2026-12-15T03:53:37.0429768Z Downloading pip_api-0.0.35-py3-none-any.whl (123 kB)
+2026-12-15T03:53:37.0547475Z Downloading pip_requirements_parser-32.0.1-py3-none-any.whl (35 kB)
+2026-12-15T03:53:37.0662176Z Downloading platformdirs-4.15.1-py3-none-any.whl (95 kB)
+2026-12-15T03:53:37.0978524Z Downloading pydantic-2.14.4-py3-none-any.whl (494 kB)
+2026-12-15T03:53:37.1117910Z Downloading pydantic_core-2.50.5-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (2.3 MB)
+2026-12-15T03:53:37.1291728Z    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 2.3/2.3 MB 128.0 MB/s  0:00:00
+2026-12-15T03:53:37.1392752Z Downloading annotated_types-0.8.0-py3-none-any.whl (13 kB)
+2026-12-15T03:53:37.1511253Z Downloading pygments-2.21.0-py3-none-any.whl (1.3 MB)
+2026-12-15T03:53:37.1608032Z    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1.3/1.3 MB 123.4 MB/s  0:00:00
+2026-12-15T03:53:37.1710273Z Downloading python_dotenv-1.2.4-py3-none-any.whl (23 kB)
+2026-12-15T03:53:37.1824807Z Downloading pyyaml-6.0.5-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (839 kB)
+2026-12-15T03:53:37.1887728Z    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 839.5/839.5 kB 123.7 MB/s  0:00:00
+2026-12-15T03:53:37.1988383Z Downloading requests-2.34.2-py3-none-any.whl (73 kB)
+2026-12-15T03:53:37.2102438Z Downloading charset_normalizer-3.5.3-cp313-cp313-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl (256 kB)
+2026-12-15T03:53:37.2220158Z Downloading urllib3-2.8.0-py3-none-any.whl (135 kB)
+2026-12-15T03:53:37.2339218Z Downloading certifi-2026.11.20-py3-none-any.whl (127 kB)
+2026-12-15T03:53:37.2458078Z Downloading rich-15.0.0-py3-none-any.whl (310 kB)
+2026-12-15T03:53:37.2593001Z Downloading markdown_it_py-4.3.0-py3-none-any.whl (96 kB)
+2026-12-15T03:53:37.2708447Z Downloading mdurl-0.1.2-py3-none-any.whl (10.0 kB)
+2026-12-15T03:53:37.2822618Z Downloading starlette-1.10.0-py3-none-any.whl (80 kB)
+2026-12-15T03:53:37.3063324Z Downloading tomli-2.5.0-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (283 kB)
+2026-12-15T03:53:37.3199154Z Downloading tomli_w-1.2.0-py3-none-any.whl (6.7 kB)
+2026-12-15T03:53:37.3312277Z Downloading typing_extensions-4.16.0-py3-none-any.whl (45 kB)
+2026-12-15T03:53:37.3428802Z Downloading typing_inspection-0.4.5-py3-none-any.whl (14 kB)
+2026-12-15T03:53:37.3543348Z Downloading uvloop-0.24.0-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (4.5 MB)
+2026-12-15T03:53:37.3870599Z    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 4.5/4.5 MB 137.2 MB/s  0:00:00
+2026-12-15T03:53:37.3973681Z Downloading watchfiles-1.3.0-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (458 kB)
+2026-12-15T03:53:37.4117231Z Downloading websockets-17.4-cp313-cp313-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl (226 kB)
+2026-12-15T03:53:37.4233313Z Downloading mako-1.4.3-py3-none-any.whl (80 kB)
+2026-12-15T03:53:37.4347807Z Downloading markupsafe-3.0.4-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (23 kB)
+2026-12-15T03:53:37.4459310Z Downloading pyparsing-3.3.3-py3-none-any.whl (126 kB)
+2026-12-15T03:53:37.6054915Z Building wheels for collected packages: bantay-api
+2026-12-15T03:53:37.6061851Z   Building editable for bantay-api (pyproject.toml): started
+2026-12-15T03:53:37.7747748Z   Building editable for bantay-api (pyproject.toml): finished with status 'done'
+2026-12-15T03:53:37.7751532Z   Created wheel for bantay-api: filename=bantay_api-0.1.0-0.editable-py3-none-any.whl size=1492 sha256=f80d361a5c74406f6f1daabae6227e631925405d6e30d9f5fec5a3d34e340a1d
+2026-12-15T03:53:37.7753076Z   Stored in directory: /tmp/pip-ephem-wheel-cache-art1jdme/wheels/15/a1/fa/9b65ae2d271a334b1893c27d17a523ea580ef88d86119fd021
+2026-12-15T03:53:37.7764340Z Successfully built bantay-api
+2026-12-15T03:53:37.8708517Z Installing collected packages: sortedcontainers, boolean.py, websockets, uvloop, urllib3, typing-extensions, tomli-w, tomli, ruff, pyyaml, python-dotenv, pyparsing, pygments, psycopg-binary, psycopg, pluggy, platformdirs, pip-api, pathspec, packaging, packageurl-python, mypy_extensions, msgpack, mdurl, MarkupSafe, license-expression, iniconfig, idna, httptools, h11, greenlet, filelock, defusedxml, coverage, click, charset_normalizer, certifi, annotated-types, annotated-doc, uvicorn, typing-inspection, sqlalchemy, requests, pytest, pydantic-core, py-serializable, pip-requirements-parser, opentelemetry-api, markdown-it-py, Mako, librt, httpcore, anyio, watchfiles, starlette, rich, pytest-cov, pydantic, mypy, httpx, cyclonedx-python-lib, CacheControl, alembic, fastapi, pip-audit, bantay-api
+2026-12-15T03:53:43.8976001Z 
+2026-12-15T03:53:43.9025581Z Successfully installed CacheControl-0.15.0 Mako-1.4.3 MarkupSafe-3.0.4 alembic-1.20.1 annotated-doc-0.0.7 annotated-types-0.8.0 anyio-4.16.0 bantay-api-0.1.0 boolean.py-5.0 certifi-2026.11.20 charset_normalizer-3.5.3 click-8.5.1 coverage-7.18.0 cyclonedx-python-lib-11.14.0 defusedxml-0.7.1 fastapi-0.168.1 filelock-4.6.1 greenlet-3.5.6 h11-0.16.0 httpcore-1.0.9 httptools-0.9.0 httpx-0.29.0 idna-3.22 iniconfig-2.3.1 librt-0.17.0 license-expression-30.4.4 markdown-it-py-4.3.0 mdurl-0.1.2 msgpack-1.2.4 mypy-1.20.2 mypy_extensions-1.2.0 opentelemetry-api-1.46.1 packageurl-python-0.17.6 packaging-26.4 pathspec-1.1.1 pip-api-0.0.35 pip-audit-2.10.1 pip-requirements-parser-32.0.1 platformdirs-4.15.1 pluggy-1.7.0 psycopg-3.3.10 psycopg-binary-3.3.10 py-serializable-2.2.0 pydantic-2.14.4 pydantic-core-2.50.5 pygments-2.21.0 pyparsing-3.3.3 pytest-9.2.0 pytest-cov-7.1.0 python-dotenv-1.2.4 pyyaml-6.0.5 requests-2.34.2 rich-15.0.0 ruff-0.17.7 sortedcontainers-2.4.0 sqlalchemy-2.0.59 starlette-1.10.0 tomli-2.5.0 tomli-w-1.2.0 typing-extensions-4.16.0 typing-inspection-0.4.5 urllib3-2.8.0 uvicorn-0.57.0 uvloop-0.24.0 watchfiles-1.3.0 websockets-17.4
+2026-12-15T03:53:43.9033849Z 
+2026-12-15T03:53:43.9034089Z [notice] A new release of pip is available: 26.3 -> 26.3.1
+2026-12-15T03:53:43.9034560Z [notice] To update, run: pip install --upgrade pip
+2026-12-15T03:53:44.0973280Z ##[group]Run alembic upgrade head
+2026-12-15T03:53:44.0973555Z [36;1malembic upgrade head[0m
+2026-12-15T03:53:44.1002846Z shell: /usr/bin/bash -e {0}
+2026-12-15T03:53:44.1003065Z env:
+2026-12-15T03:53:44.1003245Z   BANTAY_ENV: synthetic
+2026-12-15T03:53:44.1003958Z   DATABASE_URL: ***127.0.0.1:5432/bantay
+2026-12-15T03:53:44.1004247Z   pythonLocation: /opt/hostedtoolcache/Python/3.13.18/x64
+2026-12-15T03:53:44.1004601Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.13.18/x64/lib/pkgconfig
+2026-12-15T03:53:44.1004947Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.13.18/x64
+2026-12-15T03:53:44.1005379Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.13.18/x64
+2026-12-15T03:53:44.1005699Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.13.18/x64
+2026-12-15T03:53:44.1006003Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.13.18/x64/lib
+2026-12-15T03:53:44.1006264Z ##[endgroup]
+2026-12-15T03:53:44.8749709Z INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+2026-12-15T03:53:44.8750453Z INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+2026-12-15T03:53:44.8750924Z INFO  [alembic.runtime.migration] Will assume transactional DDL.
+2026-12-15T03:53:44.8751400Z INFO  [alembic.runtime.migration] Will assume transactional DDL.
+2026-12-15T03:53:44.8862386Z INFO  [alembic.runtime.migration] Running upgrade  -> 0001_synthetic_auth, Create synthetic-only authorization, decision and audit tables.
+2026-12-15T03:53:44.8863472Z INFO  [alembic.runtime.migration] Running upgrade  -> 0001_synthetic_auth, Create synthetic-only authorization, decision and audit tables.
+2026-12-15T03:53:45.0135699Z ##[group]Run python -m bantay.synthetic.seed
+2026-12-15T03:53:45.0136019Z [36;1mpython -m bantay.synthetic.seed[0m
+2026-12-15T03:53:45.0164994Z shell: /usr/bin/bash -e {0}
+2026-12-15T03:53:45.0165292Z env:
+2026-12-15T03:53:45.0165466Z   BANTAY_ENV: synthetic
+2026-12-15T03:53:45.0165998Z   DATABASE_URL: ***127.0.0.1:5432/bantay
+2026-12-15T03:53:45.0166292Z   pythonLocation: /opt/hostedtoolcache/Python/3.13.18/x64
+2026-12-15T03:53:45.0166637Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.13.18/x64/lib/pkgconfig
+2026-12-15T03:53:45.0166974Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.13.18/x64
+2026-12-15T03:53:45.0167282Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.13.18/x64
+2026-12-15T03:53:45.0167578Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.13.18/x64
+2026-12-15T03:53:45.0167879Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.13.18/x64/lib
+2026-12-15T03:53:45.0168141Z ##[endgroup]
+2026-12-15T03:53:45.4402389Z ##[group]Run python - <<'PY'
+2026-12-15T03:53:45.4402671Z [36;1mpython - <<'PY'[0m
+2026-12-15T03:53:45.4402882Z [36;1mfrom sqlalchemy import text[0m
+2026-12-15T03:53:45.4403304Z [36;1mfrom bantay.config import Settings[0m
+2026-12-15T03:53:45.4403577Z [36;1mfrom bantay.database import build_engine[0m
+2026-12-15T03:53:45.4403894Z [36;1mengine = build_engine(Settings.from_environment().database_url)[0m
+2026-12-15T03:53:45.4404212Z [36;1mwith engine.connect() as connection:[0m
+2026-12-15T03:53:45.4404657Z [36;1m    assert connection.execute(text("SELECT count(*) FROM synthetic_actors WHERE is_synthetic = true")).scalar_one() == 4[0m
+2026-12-15T03:53:45.4405485Z [36;1m    assert connection.execute(text("SELECT count(*) FROM synthetic_records WHERE is_synthetic = true")).scalar_one() == 2[0m
+2026-12-15T03:53:45.4405908Z [36;1mengine.dispose()[0m
+2026-12-15T03:53:45.4406102Z [36;1mPY[0m
+2026-12-15T03:53:45.4434542Z shell: /usr/bin/bash -e {0}
+2026-12-15T03:53:45.4434794Z env:
+2026-12-15T03:53:45.4434960Z   BANTAY_ENV: synthetic
+2026-12-15T03:53:45.4435562Z   DATABASE_URL: ***127.0.0.1:5432/bantay
+2026-12-15T03:53:45.4435848Z   pythonLocation: /opt/hostedtoolcache/Python/3.13.18/x64
+2026-12-15T03:53:45.4436196Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.13.18/x64/lib/pkgconfig
+2026-12-15T03:53:45.4436528Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.13.18/x64
+2026-12-15T03:53:45.4436828Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.13.18/x64
+2026-12-15T03:53:45.4437126Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.13.18/x64
+2026-12-15T03:53:45.4437441Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.13.18/x64/lib
+2026-12-15T03:53:45.4437703Z ##[endgroup]
+2026-12-15T03:53:45.8200954Z ##[group]Run ruff format --check src tests migrations
+2026-12-15T03:53:45.8202239Z [36;1mruff format --check src tests migrations[0m
+2026-12-15T03:53:45.8253075Z shell: /usr/bin/bash -e {0}
+2026-12-15T03:53:45.8253287Z env:
+2026-12-15T03:53:45.8253458Z   BANTAY_ENV: synthetic
+2026-12-15T03:53:45.8253994Z   DATABASE_URL: ***127.0.0.1:5432/bantay
+2026-12-15T03:53:45.8254275Z   pythonLocation: /opt/hostedtoolcache/Python/3.13.18/x64
+2026-12-15T03:53:45.8254875Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.13.18/x64/lib/pkgconfig
+2026-12-15T03:53:45.8255433Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.13.18/x64
+2026-12-15T03:53:45.8255737Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.13.18/x64
+2026-12-15T03:53:45.8256043Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.13.18/x64
+2026-12-15T03:53:45.8256344Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.13.18/x64/lib
+2026-12-15T03:53:45.8256606Z ##[endgroup]
+2026-12-15T03:53:45.8383493Z 21 files already formatted
+2026-12-15T03:53:45.8414180Z ##[group]Run ruff check src tests migrations
+2026-12-15T03:53:45.8414462Z [36;1mruff check src tests migrations[0m
+2026-12-15T03:53:45.8439922Z shell: /usr/bin/bash -e {0}
+2026-12-15T03:53:45.8440130Z env:
+2026-12-15T03:53:45.8440298Z   BANTAY_ENV: synthetic
+2026-12-15T03:53:45.8440753Z   DATABASE_URL: ***127.0.0.1:5432/bantay
+2026-12-15T03:53:45.8441043Z   pythonLocation: /opt/hostedtoolcache/Python/3.13.18/x64
+2026-12-15T03:53:45.8441386Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.13.18/x64/lib/pkgconfig
+2026-12-15T03:53:45.8441747Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.13.18/x64
+2026-12-15T03:53:45.8442049Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.13.18/x64
+2026-12-15T03:53:45.8442348Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.13.18/x64
+2026-12-15T03:53:45.8442660Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.13.18/x64/lib
+2026-12-15T03:53:45.8442928Z ##[endgroup]
+2026-12-15T03:53:45.8568491Z All checks passed!
+2026-12-15T03:53:45.8652883Z ##[group]Run mypy src/bantay --strict
+2026-12-15T03:53:45.8653768Z [36;1mmypy src/bantay --strict[0m
+2026-12-15T03:53:45.8705629Z shell: /usr/bin/bash -e {0}
+2026-12-15T03:53:45.8705949Z env:
+2026-12-15T03:53:45.8706230Z   BANTAY_ENV: synthetic
+2026-12-15T03:53:45.8710547Z   DATABASE_URL: ***127.0.0.1:5432/bantay
+2026-12-15T03:53:45.8712103Z   pythonLocation: /opt/hostedtoolcache/Python/3.13.18/x64
+2026-12-15T03:53:45.8712702Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.13.18/x64/lib/pkgconfig
+2026-12-15T03:53:45.8714247Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.13.18/x64
+2026-12-15T03:53:45.8714566Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.13.18/x64
+2026-12-15T03:53:45.8714890Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.13.18/x64
+2026-12-15T03:53:45.8715400Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.13.18/x64/lib
+2026-12-15T03:53:45.8717050Z ##[endgroup]
+2026-12-15T03:53:51.6656569Z Success: no issues found in 13 source files
+2026-12-15T03:53:51.6857726Z ##[group]Run pytest --cov=bantay --cov-report=term-missing
+2026-12-15T03:53:51.6858280Z [36;1mpytest --cov=bantay --cov-report=term-missing[0m
+2026-12-15T03:53:51.6896707Z shell: /usr/bin/bash -e {0}
+2026-12-15T03:53:51.6897014Z env:
+2026-12-15T03:53:51.6897292Z   BANTAY_ENV: synthetic
+2026-12-15T03:53:51.6897866Z   DATABASE_URL: ***127.0.0.1:5432/bantay
+2026-12-15T03:53:51.6898158Z   pythonLocation: /opt/hostedtoolcache/Python/3.13.18/x64
+2026-12-15T03:53:51.6898512Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.13.18/x64/lib/pkgconfig
+2026-12-15T03:53:51.6898867Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.13.18/x64
+2026-12-15T03:53:51.6899170Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.13.18/x64
+2026-12-15T03:53:51.6899470Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.13.18/x64
+2026-12-15T03:53:51.6899777Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.13.18/x64/lib
+2026-12-15T03:53:51.6900039Z ##[endgroup]
+2026-12-15T03:53:53.3827268Z ============================= test session starts ==============================
+2026-12-15T03:53:53.3827784Z platform linux -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+2026-12-15T03:53:53.3828413Z rootdir: /home/runner/work/bantay-national-analytical-system/bantay-national-analytical-system/backend
+2026-12-15T03:53:53.3828950Z configfile: pyproject.toml
+2026-12-15T03:53:53.3829206Z testpaths: tests
+2026-12-15T03:53:53.3829509Z plugins: anyio-4.16.0, platformdirs-4.15.1, cov-7.1.0
+2026-12-15T03:53:53.3829848Z collected 38 items
+2026-12-15T03:53:53.3829995Z 
+2026-12-15T03:53:53.7676968Z tests/test_api_and_audit.py ..............                               [ 36%]
+2026-12-15T03:53:53.8243841Z tests/test_fail_closed.py ....                                           [ 47%]
+2026-12-15T03:53:53.8389903Z tests/test_policy.py ................                                    [ 89%]
+2026-12-15T03:53:53.8836279Z tests/test_postgres_append_only.py .                                     [ 92%]
+2026-12-15T03:53:54.1346617Z tests/test_seed_and_migrations.py ...                                    [100%]
+2026-12-15T03:53:54.1347061Z 
+2026-12-15T03:53:54.1347251Z =============================== warnings summary ===============================
+2026-12-15T03:53:54.1347943Z ../../../../../../opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages/fastapi/testclient.py:1
+2026-12-15T03:53:54.1349235Z   /opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+2026-12-15T03:53:54.1349995Z     from starlette.testclient import TestClient as TestClient  # noqa
+2026-12-15T03:53:54.1350226Z 
+2026-12-15T03:53:54.1350415Z -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2026-12-15T03:53:54.1350768Z ================================ tests coverage ================================
+2026-12-15T03:53:54.1351118Z _______________ coverage: platform linux, python 3.13.18-final-0 _______________
+2026-12-15T03:53:54.1351345Z 
+2026-12-15T03:53:54.1351454Z Name                                   Stmts   Miss  Cover   Missing
+2026-12-15T03:53:54.1351754Z --------------------------------------------------------------------
+2026-12-15T03:53:54.1352060Z src/bantay/__init__.py                     1      0   100%
+2026-12-15T03:53:54.1352349Z src/bantay/api/__init__.py                 0      0   100%
+2026-12-15T03:53:54.1352656Z src/bantay/api/main.py                    63      3    95%   71-72, 136
+2026-12-15T03:53:54.1353384Z src/bantay/audit/__init__.py               0      0   100%
+2026-12-15T03:53:54.1353689Z src/bantay/audit/ledger.py                45      2    96%   122, 128
+2026-12-15T03:53:54.1354000Z src/bantay/authorization/__init__.py       0      0   100%
+2026-12-15T03:53:54.1354305Z src/bantay/authorization/policy.py        51      1    98%   59
+2026-12-15T03:53:54.1354633Z src/bantay/authorization/service.py       28      0   100%
+2026-12-15T03:53:54.1355279Z src/bantay/config.py                      13      0   100%
+2026-12-15T03:53:54.1355626Z src/bantay/database.py                    17      5    71%   15-17, 26-27
+2026-12-15T03:53:54.1355936Z src/bantay/models.py                      71      0   100%
+2026-12-15T03:53:54.1356210Z src/bantay/synthetic/__init__.py           0      0   100%
+2026-12-15T03:53:54.1356520Z src/bantay/synthetic/seed.py              36      8    78%   93-99, 103-104
+2026-12-15T03:53:54.1356846Z --------------------------------------------------------------------
+2026-12-15T03:53:54.1357131Z TOTAL                                    325     19    94%
+2026-12-15T03:53:54.1357419Z ======================== 38 passed, 1 warning in 0.86s =========================
+2026-12-15T03:53:54.3425000Z ##[group]Run pip-audit
+2026-12-15T03:53:54.3425547Z [36;1mpip-audit[0m
+2026-12-15T03:53:54.3462189Z shell: /usr/bin/bash -e {0}
+2026-12-15T03:53:54.3462513Z env:
+2026-12-15T03:53:54.3462776Z   BANTAY_ENV: synthetic
+2026-12-15T03:53:54.3463449Z   DATABASE_URL: ***127.0.0.1:5432/bantay
+2026-12-15T03:53:54.3463877Z   pythonLocation: /opt/hostedtoolcache/Python/3.13.18/x64
+2026-12-15T03:53:54.3464413Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.13.18/x64/lib/pkgconfig
+2026-12-15T03:53:54.3464950Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.13.18/x64
+2026-12-15T03:53:54.3465609Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.13.18/x64
+2026-12-15T03:53:54.3466101Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.13.18/x64
+2026-12-15T03:53:54.3466581Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.13.18/x64/lib
+2026-12-15T03:53:54.3467009Z ##[endgroup]
+2026-12-15T03:53:55.4294685Z No known vulnerabilities found
+2026-12-15T03:53:55.4302640Z Name       Skip Reason
+2026-12-15T03:53:55.4303153Z ---------- -------------------------------------------------------------------------
+2026-12-15T03:53:55.4303789Z bantay-api Dependency not found on PyPI and could not be audited: bantay-api (0.1.0)
+2026-12-15T03:53:55.4756600Z Post job cleanup.
+2026-12-15T03:53:55.5917374Z [command]/usr/bin/tar --posix -cf cache.tzst --exclude cache.tzst -P -C /home/runner/work/bantay-national-analytical-system/bantay-national-analytical-system --files-from manifest.txt --use-compress-program zstdmt
+2026-12-15T03:53:56.9179362Z Sent 45678592 of 59156983 (77.2%), 43.6 MBs/sec
+2026-12-15T03:53:57.2630623Z Sent 59156983 of 59156983 (100.0%), 41.9 MBs/sec
+2026-12-15T03:53:57.4890965Z Cache saved with the key: setup-python-Linux-x64-26.04-Ubuntu-python-3.13.18-pip-2e8660a0c427b92363f6b81dcdfadeb410e9bfd1e3c425ce9e6cd1ef9e6f807a
+2026-12-15T03:53:57.5013465Z Print service container logs: 6f7e8be2fef24ee4841403006b4145a2_postgres17alpine_e0ecca
+2026-12-15T03:53:57.5017644Z ##[command]/usr/bin/docker logs --details 8b214319a553155aaa0c750adb255216c2fa338621147c735c444535563414fe
+2026-12-15T03:53:57.5145381Z  sh: line 0: locale: not found
+2026-12-15T03:53:57.5145971Z  2026-12-15 03:53:20.107 UTC [35] WARNING:  no usable system locales were found
+2026-12-15T03:53:57.5146572Z  initdb: warning: enabling "trust" authentication for local connections
+2026-12-15T03:53:57.5147434Z  initdb: hint: You can change this by editing pg_hba.conf or using the option -A, or --auth-local and --auth-host, the next time you run initdb.
+2026-12-15T03:53:57.5148463Z  2026-12-15 03:53:21.190 UTC [1] LOG:  starting PostgreSQL 17.12 on x86_64-pc-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit
+2026-12-15T03:53:57.5149039Z  2026-12-15 03:53:21.191 UTC [1] LOG:  listening on IPv4 address "0.0.0.0", port 5432
+2026-12-15T03:53:57.5149481Z  2026-12-15 03:53:21.191 UTC [1] LOG:  listening on IPv6 address "::", port 5432
+2026-12-15T03:53:57.5150253Z  2026-12-15 03:53:21.191 UTC [1] LOG:  listening on Unix socket "/run/postgresql/.s.PGSQL.5432"
+2026-12-15T03:53:57.5150679Z  2026-12-15 03:53:21.194 UTC [57] LOG:  database system was shut down at 2026-12-15 03:53:21 UTC
+2026-12-15T03:53:57.5151077Z  2026-12-15 03:53:21.199 UTC [1] LOG:  database system is ready to accept connections
+2026-12-15T03:53:57.5151470Z  2026-12-15 03:53:53.873 UTC [107] ERROR:  BANTAY decision and audit records are append-only
+2026-12-15T03:53:57.5151931Z  2026-12-15 03:53:53.873 UTC [107] CONTEXT:  PL/pgSQL function bantay_reject_immutable_change() line 3 at RAISE
+2026-12-15T03:53:57.5152534Z  2026-12-15 03:53:53.873 UTC [107] STATEMENT:  UPDATE policy_decisions SET reason_code=$1::VARCHAR WHERE policy_decisions.decision_id = $2::VARCHAR
+2026-12-15T03:53:57.5153085Z  2026-12-15 03:53:53.875 UTC [107] ERROR:  BANTAY decision and audit records are append-only
+2026-12-15T03:53:57.5153546Z  2026-12-15 03:53:53.875 UTC [107] CONTEXT:  PL/pgSQL function bantay_reject_immutable_change() line 3 at RAISE
+2026-12-15T03:53:57.5154069Z  2026-12-15 03:53:53.875 UTC [107] STATEMENT:  DELETE FROM policy_decisions WHERE policy_decisions.decision_id = $1::VARCHAR
+2026-12-15T03:53:57.5154552Z  2026-12-15 03:53:53.876 UTC [107] ERROR:  BANTAY decision and audit records are append-only
+2026-12-15T03:53:57.5154983Z  2026-12-15 03:53:53.876 UTC [107] CONTEXT:  PL/pgSQL function bantay_reject_immutable_change() line 3 at RAISE
+2026-12-15T03:53:57.5155822Z  2026-12-15 03:53:53.876 UTC [107] STATEMENT:  UPDATE audit_events SET reason_code=$1::VARCHAR WHERE audit_events.event_id = $2::VARCHAR
+2026-12-15T03:53:57.5156326Z  2026-12-15 03:53:53.878 UTC [107] ERROR:  BANTAY decision and audit records are append-only
+2026-12-15T03:53:57.5156784Z  2026-12-15 03:53:53.878 UTC [107] CONTEXT:  PL/pgSQL function bantay_reject_immutable_change() line 3 at RAISE
+2026-12-15T03:53:57.5157287Z  2026-12-15 03:53:53.878 UTC [107] STATEMENT:  DELETE FROM audit_events WHERE audit_events.event_id = $1::VARCHAR
+2026-12-15T03:53:57.5157807Z  The files belonging to this database system will be owned by user "postgres".
+2026-12-15T03:53:57.5158137Z  This user must also own the server process.
+2026-12-15T03:53:57.5158374Z  
+2026-12-15T03:53:57.5158611Z  The database cluster will be initialized with locale "en_US.utf8".
+2026-12-15T03:53:57.5158960Z  The default database encoding has accordingly been set to "UTF8".
+2026-12-15T03:53:57.5159301Z  The default text search configuration will be set to "english".
+2026-12-15T03:53:57.5159566Z  
+2026-12-15T03:53:57.5159737Z  Data page checksums are disabled.
+2026-12-15T03:53:57.5159945Z  
+2026-12-15T03:53:57.5160191Z  fixing permissions on existing directory /var/lib/postgresql/data ... ok
+2026-12-15T03:53:57.5160503Z  creating subdirectories ... ok
+2026-12-15T03:53:57.5160762Z  selecting dynamic shared memory implementation ... posix
+2026-12-15T03:53:57.5161044Z  selecting default "max_connections" ... 100
+2026-12-15T03:53:57.5161502Z  selecting default "shared_buffers" ... 128MB
+2026-12-15T03:53:57.5161752Z  selecting default time zone ... UTC
+2026-12-15T03:53:57.5161974Z  creating configuration files ... ok
+2026-12-15T03:53:57.5162196Z  running bootstrap script ... ok
+2026-12-15T03:53:57.5162434Z  performing post-bootstrap initialization ... ok
+2026-12-15T03:53:57.5162681Z  syncing data to disk ... ok
+2026-12-15T03:53:57.5162872Z  
+2026-12-15T03:53:57.5163043Z  
+2026-12-15T03:53:57.5163228Z  Success. You can now start the database server using:
+2026-12-15T03:53:57.5163473Z  
+2026-12-15T03:53:57.5163667Z      pg_ctl -D /var/lib/postgresql/data -l logfile start
+2026-12-15T03:53:57.5163909Z  
+2026-12-15T03:53:57.5164336Z  waiting for server to start....2026-12-15 03:53:20.914 UTC [41] LOG:  starting PostgreSQL 17.12 on x86_64-pc-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit
+2026-12-15T03:53:57.5164945Z  2026-12-15 03:53:20.914 UTC [41] LOG:  listening on Unix socket "/run/postgresql/.s.PGSQL.5432"
+2026-12-15T03:53:57.5165959Z  2026-12-15 03:53:20.917 UTC [44] LOG:  database system was shut down at 2026-12-15 03:53:20 UTC
+2026-12-15T03:53:57.5166351Z  2026-12-15 03:53:20.920 UTC [41] LOG:  database system is ready to accept connections
+2026-12-15T03:53:57.5166643Z   done
+2026-12-15T03:53:57.5166813Z  server started
+2026-12-15T03:53:57.5166983Z  CREATE DATABASE
+2026-12-15T03:53:57.5167146Z  
+2026-12-15T03:53:57.5167292Z  
+2026-12-15T03:53:57.5167554Z  /usr/local/bin/docker-entrypoint.sh: ignoring /docker-entrypoint-initdb.d/*
+2026-12-15T03:53:57.5167855Z  
+2026-12-15T03:53:57.5168140Z  waiting for server to shut down....2026-12-15 03:53:21.066 UTC [41] LOG:  received fast shutdown request
+2026-12-15T03:53:57.5168540Z  2026-12-15 03:53:21.066 UTC [41] LOG:  aborting any active transactions
+2026-12-15T03:53:57.5168981Z  2026-12-15 03:53:21.068 UTC [41] LOG:  background worker "logical replication launcher" (PID 47) exited with exit code 1
+2026-12-15T03:53:57.5169391Z  2026-12-15 03:53:21.071 UTC [42] LOG:  shutting down
+2026-12-15T03:53:57.5169726Z  2026-12-15 03:53:21.071 UTC [42] LOG:  checkpoint starting: shutdown immediate
+2026-12-15T03:53:57.5170556Z  2026-12-15 03:53:21.155 UTC [42] LOG:  checkpoint complete: wrote 935 buffers (5.7%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.080 s, sync=0.003 s, total=0.085 s; sync files=301, longest=0.002 s, average=0.001 s; distance=4339 kB, estimate=4339 kB; lsn=0/1942C00, redo lsn=0/1942C00
+2026-12-15T03:53:57.5171369Z  2026-12-15 03:53:21.162 UTC [41] LOG:  database system is shut down
+2026-12-15T03:53:57.5171637Z   done
+2026-12-15T03:53:57.5171805Z  server stopped
+2026-12-15T03:53:57.5171977Z  
+2026-12-15T03:53:57.5172184Z  PostgreSQL init process complete; ready for start up.
+2026-12-15T03:53:57.5172456Z  
+2026-12-15T03:53:57.5193221Z Stop and remove container: 6f7e8be2fef24ee4841403006b4145a2_postgres17alpine_e0ecca
+2026-12-15T03:53:57.5197931Z ##[command]/usr/bin/docker rm --force 8b214319a553155aaa0c750adb255216c2fa338621147c735c444535563414fe
+2026-12-15T03:53:59.0438928Z 8b214319a553155aaa0c750adb255216c2fa338621147c735c444535563414fe
+2026-12-15T03:53:59.0466722Z Remove container network: github_network_29aabc5d6d5e445282dbe263904ad3e7
+2026-12-15T03:53:59.0470078Z ##[command]/usr/bin/docker network rm github_network_29aabc5d6d5e445282dbe263904ad3e7
+2026-12-15T03:53:59.1177421Z github_network_29aabc5d6d5e445282dbe263904ad3e7
+2026-12-15T03:53:59.1240947Z Cleaning up orphan processes

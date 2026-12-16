@@ -74,3 +74,22 @@ The owner will need to choose, after an independent human review is available:
 Human review is required before merge. No exception has been drafted.
 
 **Owner decision (to be filled by owner only):** ______ Date: ______
+
+## Addendum 3 (2026-12-16): pending owner decisions after the v1.3 continuation
+
+Nothing below is authorized. Each needs an explicit owner answer.
+
+1. **PostgreSQL 17 validation of the candidate.** The only PostgreSQL 17 evidence is CI run `49458565385` on the pristine tree. The candidate has no CI run.
+   - A. Authorize pushing the candidate to a new scratch branch and opening a draft pull request, which triggers CI on PostgreSQL 17. This changes repository state and is not a merge.
+   - B. Accept the pristine PostgreSQL 17 CI run plus the PostgreSQL 16 candidate replica as sufficient, with the difference stated.
+   - C. Name an approved PostgreSQL 17 source for a local run.
+   Recommended: A, reversible, and it is the only PostgreSQL 17 evidence for the candidate.
+2. **CI role parity.** CI's `bantay` role may be a superuser (official image behavior, not verified live). Verifying requires a change to the workflow. Options: A. authorize a one-time diagnostic step that prints `rolsuper` (no behavioral change); B. defer. Recommended: A.
+3. **Privilege separation implementation.** Planning is complete. Implementation changes the migration, the application connection, and CI. Requires approval per change. Recommended: approve implementation planning review first; implementation later.
+4. **Signing service design.** Recommended: policy-checking design (not the oracle). Building it introduces a key-custody decision and a service. Not authorized.
+5. **Independent collector and checkpoint service.** Design only. Requires a trust-domain decision (separate host or account) and an external store. Not authorized.
+6. **`main` and review-branch divergence.** `main` (v1.3) and PR #5, PR #6 governance text have diverged. Options: A. carry the governance text forward into a new branch based on `main`, after review; B. keep PR #5 and PR #6 as stacked records and merge nothing; C. close them and reissue. Recommended: A, but only with an owner decision and no automatic merge.
+
+Human review remains required before any merge. No exception is authorized.
+
+**Owner decision (to be filled by owner only):** ______ Date: ______

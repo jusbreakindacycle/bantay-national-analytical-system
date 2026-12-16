@@ -27,3 +27,17 @@ Labels used in these records: **single-model evidence** (one AI model instance, 
 | AI Review Board roster | Six seats and integration assessment | Governance | Recorded: 0 of 6 independent seats operational. Codex, Gemini and Copilot not reachable in this session | `governance/ai-review-board-roster.md` | Vacancies stated; no independent findings claimed |
 
 Earlier rows are unchanged. The EI-02 row above remains **Blocked**.
+
+## Addendum 3 (2026-12-16, v1.3 continuation): single-model evidence, not independent
+
+| Case | Change | Risk tier | Status (kept separate) | Reviewed SHA | Disposition |
+|---|---|---|---|---|---|
+| EI-02 reconciliation | Validation counts, CI parity, migration round trip | Tier 3 | Implemented: no. Tested: yes (PG 16.15 local; PG 17.12 CI for pristine `dc7efa3` only). Proposed: no. Independently reviewed: no. Human-approved: no. Merged: no | `dc7efa3` (pristine); candidate = `dc7efa3` + 1 line (uncommitted) | `reviews/EI-02/reconciliation-v1.3.md` |
+| EI-02 candidate fix | `session.flush()` in `authorize_and_record` | Tier 3 | Implemented: no (scratch only). Tested: yes (CI-replica PG 16.15, 38 passed; scratch production-path 7/7; full with scratch 45 passed). PG 17 candidate: **not tested**. Independently reviewed: no. Human-approved: no. Merged: no | Candidate, uncommitted | Blocked. Owner decision required |
+| Privilege separation | Inventory, proposed roles and GRANT/REVOKE, migration and rollback, threat model, test plan | Tier 3 | Implemented: no. Tested: dry run on scratch (R01–R18, M01–M05, G01–G05, S01). Proposed: yes. Independently reviewed: no. Human-approved: no. Merged: no | Not applicable | `reviews/EI-02/privilege-separation.md` |
+| Authenticity architecture | Six properties, mechanism assessment, oracle vs policy signer | Tier 3 | Implemented: no. Tested: signer experiment on scratch (S0–X7). Proposed: yes. Independently reviewed: no. Human-approved: no. Merged: no | Not applicable | `reviews/EI-02/authenticity-architecture.md` |
+| Evidence completeness | Threat-by-threat detection and receipt and checkpoint limits | Tier 3 | Implemented: no. Tested: scenarios C00–C09 on scratch. Proposed: yes. Independently reviewed: no. Human-approved: no. Merged: no | Not applicable | `reviews/EI-02/evidence-completeness.md` |
+| IIRI-01 alignment | Mapping to C01–C09 with separate status columns | Governance | No IIRI control is operational. Recorded per control | Spec v1.3 merge `924d81b` on `main` | `reviews/EI-02/iiri-01-alignment.md` |
+| EI-02 evidence v1.3 | 48 files: logs, scripts, results, checksums (`SHA256SUMS`) | Evidence | Recorded. Passwords scrubbed | Various (see manifest) | `reviews/EI-02/evidence-v1.3/` |
+
+Earlier rows unchanged. The EI-02 row remains **Blocked**. PR #5 remains blocked. The AI review board remains **non-operational**.

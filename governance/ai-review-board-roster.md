@@ -64,3 +64,9 @@ Reviewers must not see the ground truth before first-pass submission.
 2. Whether to accept Claude-family seats as operational for non-independent single-model records only. This is the current state and is not an independent review.
 
 No independent AI review, human approval, or merge is authorized by this roster.
+
+## Addendum (2026-12-16, v1.3 continuation)
+
+- Re-checked: no new independent reviewer identity, configuration, or review activity was found. Seats 3, 4, and 5 remain vacant. Seats 2 and 6 remain Claude-family single-model records, not independent.
+- The AI review board remains **non-operational**. Specification v1.3 (`main` `924d81b`) does not define the six-seat section; that text exists only on the PR #6 branch.
+- No external reviewer, subscription, or credential was requested or used.

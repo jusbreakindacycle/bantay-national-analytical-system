@@ -1,0 +1,6 @@
+G01	priv_migrator	expect=DENY	observed=DENIED: audit DDL outside migration window: ALTER TABLE public.audit_events	PASS
+G02	priv_migrator	expect=ALLOW	observed=ALLOWED	PASS
+G03	priv_runtime	expect=DENY	observed=DENIED: must be owner of table audit_events	PASS
+G04	priv_migrator	expect=DENY	observed=ALLOWED	FAIL
+G04	priv_migrator	expect=DENY	observed=DENIED: audit DDL outside migration window: CREATE TRIGGER t2 on public.audit_events	PASS
+G05	priv_migrator	expect=ALLOW	observed=ALLOWED	PASS

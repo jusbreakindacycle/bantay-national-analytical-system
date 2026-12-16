@@ -1,0 +1,18 @@
+### pip install -e .[dev]
+EXIT 0 :: pip install -e .[dev]
+### alembic upgrade head
+EXIT 0 :: alembic upgrade head
+### seed synthetic fixtures
+EXIT 0 :: seed synthetic fixtures
+### confirm fixtures
+EXIT 0 :: confirm fixtures
+### ruff format --check
+EXIT 0 :: ruff format --check
+### ruff check
+EXIT 0 :: ruff check
+### mypy strict
+EXIT 0 :: mypy strict
+### pytest cov
+EXIT 0 :: pytest cov
+### pip-audit
+EXIT 0 :: pip-audit

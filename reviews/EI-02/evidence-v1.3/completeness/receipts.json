@@ -1,0 +1,52 @@
+[
+ {
+  "decision_id": "80cc22d9-035c-45c3-95f5-df942334573e",
+  "actor_id": "synthetic-analyst-002",
+  "decision": "deny"
+ },
+ {
+  "decision_id": "1fd5ab53-d8e8-4a8f-90d0-52dd43b45a78",
+  "actor_id": "synthetic-analyst-001",
+  "decision": "allow"
+ },
+ {
+  "decision_id": "28e7ed8f-333e-48a5-af0a-76db04fbaea7",
+  "actor_id": "synthetic-analyst-001",
+  "decision": "allow"
+ },
+ {
+  "decision_id": "b6a3b709-9dd6-438c-bc5b-c7cccea2e3fd",
+  "actor_id": "synthetic-analyst-002",
+  "decision": "deny"
+ },
+ {
+  "decision_id": "3cee50c3-e754-407b-afe9-a02acc21047b",
+  "actor_id": "synthetic-analyst-001",
+  "decision": "allow"
+ },
+ {
+  "decision_id": "3c6b7ec2-9839-479d-b1f0-2b4805033613",
+  "actor_id": "synthetic-analyst-001",
+  "decision": "allow"
+ },
+ {
+  "decision_id": "491e816c-2efb-4b5c-b114-97f7c61e9b44",
+  "actor_id": "synthetic-analyst-002",
+  "decision": "deny"
+ },
+ {
+  "decision_id": "fac9ad6d-41e2-462d-945c-ff38aeabcc79",
+  "actor_id": "synthetic-analyst-001",
+  "decision": "allow"
+ },
+ {
+  "decision_id": "2d49355d-298d-4aa7-96da-80854f2a6e3a",
+  "actor_id": "synthetic-analyst-001",
+  "decision": "allow"
+ },
+ {
+  "decision_id": "1c1edc43-ccbd-4619-a857-b21bd441e192",
+  "actor_id": "synthetic-analyst-002",
+  "decision": "deny"
+ }
+]

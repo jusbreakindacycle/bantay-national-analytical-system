@@ -26,7 +26,7 @@
     "SKILL.md": [
       "## 2. Mandatory start-of-task procedure",
       "## 11. Release and completion protocol",
-      "## 15. Orchestration, agentic QA and human QA packaging"
+      "## 15. Autonomous engineering loop (executable procedures)"
     ]
   },
   "consistency_invariants": [

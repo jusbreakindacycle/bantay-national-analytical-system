@@ -1,0 +1,69 @@
+{
+  "required_files": [
+    "BANTAY_NATIONAL_INTELLIGENCE_SYSTEM_SPEC_v1.3_2026-12-16.md",
+    "AGENTS.md",
+    "SKILL.md"
+  ],
+  "allowed_root_markdown": [
+    "BANTAY_NATIONAL_INTELLIGENCE_SYSTEM_SPEC_v1.3_2026-12-16.md",
+    "AGENTS.md",
+    "SKILL.md"
+  ],
+  "required_headings": {
+    "BANTAY_NATIONAL_INTELLIGENCE_SYSTEM_SPEC_v1.3_2026-12-16.md": [
+      "## 7. Security, Institutional Interference Resistance, and Investigation Integrity",
+      "### 7.3 Mandatory control domains",
+      "### 7.4 Operational interference response",
+      "### 7.5 Lawful authority and non-evasion"
+    ],
+    "AGENTS.md": [
+      "## 1. Authority, precedence, and source of truth",
+      "## 8. BANTAY operational multi-agent architecture",
+      "## 12. Quality gates and testing requirements",
+      "## 15. Stop conditions",
+      "## 16. Current status"
+    ],
+    "SKILL.md": [
+      "## 2. Mandatory start-of-task procedure",
+      "## 11. Release and completion protocol",
+      "## 15. Autonomous engineering loop (executable procedures)"
+    ]
+  },
+  "consistency_invariants": [
+    {
+      "id": "synthetic-only-boundary",
+      "patterns": {
+        "AGENTS.md": "synthetic-only",
+        "SKILL.md": "synthetic-only"
+      }
+    },
+    {
+      "id": "iiri-01-mandatory",
+      "patterns": {
+        "AGENTS.md": "IIRI-01 is mandatory",
+        "SKILL.md": "IIRI-01"
+      }
+    },
+    {
+      "id": "no-parallel-root-authority",
+      "patterns": {
+        "AGENTS.md": "Do not create a parallel `PRODUCT.md`",
+        "SKILL.md": "Do not create `PRODUCT.md`"
+      }
+    },
+    {
+      "id": "fail-closed-principle",
+      "patterns": {
+        "AGENTS.md": "[Ff]ail closed",
+        "SKILL.md": "fails? closed"
+      }
+    }
+  ],
+  "forbidden_patterns": [
+    {
+      "id": "obsolete-machine-capability-spec",
+      "pattern": "MACHINE_CAPABILITY_SPEC",
+      "files": ["AGENTS.md", "SKILL.md"]
+    }
+  ]
+}

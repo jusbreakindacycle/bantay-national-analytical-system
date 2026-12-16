@@ -278,4 +278,67 @@ Do not start with an LLM agent that can search sources. First prove that the sys
 
 ---
 
-**End of skill.**
+## 15. Autonomous engineering loop (executable procedures)
+
+This section is the executable procedure for the engineering orchestrator. It applies the rules above. It does not change product requirements (the v1.3 specification) or the engineering rules in `AGENTS.md`. Where this section and those documents differ, they win.
+
+### 15.1 Read state first (acceptance: state is reconstructed from files, not memory)
+1. Run `python3 scripts/engineering_status.py`. Record its output in the working notes.
+2. If it reports schema errors or drift, reconcile before doing anything else. Inspect the drifted branch and PR; do not overwrite them.
+3. The active task is `active_task` in `engineering/checkpoint.json`. The next task is `next_eligible_task`.
+- Drift on the branch that carries the checkpoint is expected after that branch's own commit. Update the checkpoint in the next commit on the same branch.
+
+### 15.2 Decompose spec to tasks (acceptance: every task cites a requirement ID)
+1. Find the requirement in the v1.3 specification (section and sub-section) or in `AGENTS.md` (section and agent or invariant number).
+2. Write the task as: requirement ID; observable behaviour; explicit non-goals; acceptance criteria; required tests; authority class (A/D/E from the backlog).
+3. Split until one task is one reviewable change on one branch. Anything that needs a new trust boundary is not a task; it is a decision.
+
+### 15.3 Resolve dependencies and select the next task (acceptance: a written reason is recorded)
+1. A task is eligible when every task in its `blocks_on` list is completed, every decision it needs is `answered`, and its authority class is `executable` (not `needs-authorization` or `blocked`).
+2. Among eligible tasks, pick the one that unblocks the most others, then the one with the highest security or correctness impact.
+3. If no task is eligible, stop with the stop report in 15.10. Never invent work to fill time.
+
+### 15.4 Build the task prompt (acceptance: the prompt is self-contained)
+A specialist prompt is built from the task and nothing else. It contains: the requirement text; the branch and base commit; the files the agent may change; the files it must not change; the tests to write and run; the commands that must pass; the report format (files changed, commands run, results, assumptions, unresolved items). It is not stored in the repository and is not authority.
+
+### 15.5 Delegate (acceptance: one writer per branch at a time)
+1. Read-heavy work (inspection, log reading, requirement mapping) may run in parallel.
+2. Write work runs one agent per branch. Two agents never edit the same file or branch concurrently.
+3. The implementer does not review its own change (see 15.7).
+4. Specialist roles are defined in `.codex/agents/`. Where the installed tool cannot load a role, the coordinator performs that role in a separate, labelled pass and records the limitation.
+
+### 15.6 Implement (acceptance: the smallest change that meets the criteria, with tests)
+1. Read the relevant code and the existing tests before editing.
+2. Write or update tests that fail without the change and pass with it.
+3. Run the formatter, linter, type checker and the affected test suite. Record exact commands and results.
+4. Never weaken, delete or skip a test to get a green result. Never add a dependency without the justification required by `AGENTS.md` §13.
+5. Commit to the dedicated task branch with the attribution lines required by the session. Push without force. Never merge.
+
+### 15.7 Agentic QA (acceptance: QA is recorded with its reviewer context)
+1. A reviewer that did not implement the change inspects the actual diff against the requirement.
+2. The reviewer checks, as applicable: requirement traceability; authorization negatives; audit events for allow, deny and failure; idempotency and duplicate handling; concurrency; migration and rollback; failure and recovery; data isolation; secrets; documentation consistency.
+3. The reviewer reproduces the important test results. A statement that tests pass is not evidence.
+4. Record in `agentic_qa`: reviewer identity or context; `reviewer_context` (`separate-context` or `same-environment`); findings; result. A `same-environment` review must not claim independence.
+
+### 15.8 Correct and retest (acceptance: bounded repair loop)
+1. Each QA finding returns to implementation with its evidence.
+2. Fix, rerun the affected tests, then the regression suite.
+3. Repeat QA. Stop after three full repair cycles on one task and escalate with the evidence; do not keep looping.
+4. A failure that exposes a missing requirement or an authority question is a stop condition (`AGENTS.md` §15), not a coding problem.
+
+### 15.9 Human QA package (acceptance: prepared only after agentic QA passes)
+Contents, in this order: what was built; why; requirements satisfied (IDs); actual test results with commands; agentic QA findings and their reviewer context; known limitations; manual test steps written for a non-developer, with expected results and pass/fail criteria; evidence to capture; remaining risks; how to report a defect. State plainly that owner QA is not independent human review.
+
+### 15.10 Maintenance and stop report (acceptance: backlog updated after each cycle)
+1. Maintenance categories: security vulnerabilities; dependency updates; regression defects; architecture drift; authentication and privilege integrity; database and migration health; AI-agent behaviour and boundaries; evidence integrity; test reliability; recovery readiness; technical debt; documentation accuracy.
+2. A maintenance item is operational only after it has been configured and verified. Background or scheduled runs are not claimed unless configured and tested.
+3. The documentation workflow runs the validator self-tests and the engineering status tests (`scripts/test_engineering_status.py`) on pull requests. A regression in either fails that workflow.
+4. Stop report contents: milestone; completed tasks; blocked tasks with their blockers; open owner decisions (only those that genuinely need owner authority); the next eligible task; exact branch and commit state.
+
+### 15.11 Project state (acceptance: a new session resumes without re-investigation)
+1. `engineering/checkpoint.json` is the single machine-readable checkpoint. It is updated in the same commit as the work it records.
+2. Do not create `TODO.md` or a second planning document (section 12).
+3. Record each authorization in `authorization_record` with its source. An action whose authorization cannot be verified is kept and documented as a discrepancy; it is not reverted automatically.
+
+### 15.12 Prohibited without separate owner authorization
+Merging; closing review PRs; force push; history rewrite; credential rotation; repository settings or security settings; branch protection; deployment; paid services; real or non-synthetic data; signing keys; independent-oversight appointments; any change to the approved trust model. Keep BANTAY synthetic-only.

@@ -1,0 +1,366 @@
+{
+  "schema_version": 1,
+  "updated_utc": "2026-12-16T09:30:00Z",
+  "canonical_main_sha": "924d81b4d2c637152e39b54c9022eb79b964f2708c6a7f4c953d975453d3f24d",
+  "mode": "synthetic-only",
+  "milestone": "E2 - persistent orchestration installed and demonstrated end-to-end on a synthetic CI task; owner review pending",
+  "active_task": null,
+  "next_eligible_task": "T-10 owner decision D-01: name an independent human reviewer (blocks every 'reviewed' status)",
+  "completed": [
+    {
+      "id": "T-01",
+      "summary": "Reconcile previous execution: main, PR #12, EI-03 commit, PR #6 merge, PR #5/#6 relation verified",
+      "evidence": "engineering/checkpoint.json#branches_and_prs and this cycle's recorded checks"
+    },
+    {
+      "id": "T-02",
+      "summary": "EI-03 Prettier fix pushed without force (e404a69); EI-03 CI success",
+      "evidence": "CI run on e404a69 = success"
+    },
+    {
+      "id": "T-03",
+      "summary": "PR #6 merged PR #5 head (merge e7dc19b, no force); docs validation success",
+      "evidence": "CI run on e7dc19b = success"
+    },
+    {
+      "id": "T-04",
+      "summary": "SKILL.md section 15 draft opened as PR #12",
+      "evidence": "PR #12 draft, base main"
+    },
+    {
+      "id": "T-05",
+      "summary": "v1.3 documentation validation config added to PR #12 branch (validator unchanged); negative test confirmed failure detection",
+      "evidence": "CI run on c2b8b2a = success; local negative test exit 1"
+    },
+    {
+      "id": "T-06",
+      "summary": "PR #12 validation gap closed: v1.3 validator config on PR #12 branch; PR #12 docs check SUCCESS on e4bad07",
+      "evidence": "CI run on PR #12 head = success"
+    },
+    {
+      "id": "T-07",
+      "summary": "Persistent orchestration installed on PR #12: AGENTS.md s17, SKILL.md s15 procedures, Codex skill, nine role definitions, checkpoint, read-only status script (19 tests)",
+      "evidence": "PR #12 commits 703e424, 3203d8a, e4bad07, 4ce4c40, 4f7248e"
+    },
+    {
+      "id": "T-08",
+      "summary": "End-to-end demo on a synthetic CI task: implement CI step (PR #13), test, mutation check, agentic QA (same-environment), 3 QA-driven fixes, re-QA, CI success",
+      "evidence": "PR #13 head 12ceded: Documentation validation = success, all steps success"
+    },
+    {
+      "id": "T-09",
+      "summary": "Codex 0.178.0 installed in scratch; features and exec flags inspected; static binary strings checked for AGENTS.md and .agents/skills and .codex/agents; runtime not tested (no login)",
+      "evidence": "engineering/checkpoint.json#blocked T-14"
+    }
+  ],
+  "blocked": [
+    {
+      "id": "T-10",
+      "blocker": "No named independent human reviewer",
+      "decision_ref": "D-01",
+      "unblocks": [
+        "any 'reviewed' status",
+        "release recommendation"
+      ]
+    },
+    {
+      "id": "T-11",
+      "blocker": "Merge of PRs #2, #4, #5, #6, #9, #10, #11, #12 requires separate authorization",
+      "decision_ref": "AUTH-MERGE",
+      "unblocks": [
+        "any merge"
+      ]
+    },
+    {
+      "id": "T-12",
+      "blocker": "Literal CI credential on live branches; rotation and history rewrite need separate authorization",
+      "decision_ref": "D-02",
+      "unblocks": [
+        "credential remediation on live branches"
+      ]
+    },
+    {
+      "id": "T-13",
+      "blocker": "Identity provider and workload identity model not chosen",
+      "decision_ref": "D-03",
+      "unblocks": [
+        "authentication",
+        "per-agent identities"
+      ]
+    },
+    {
+      "id": "T-14",
+      "blocker": "Codex runtime test blocked: not logged in; no paid API use authorized. Skill discovery and .codex/agents format unverified.",
+      "decision_ref": "AUTH-CODEX-LOGIN",
+      "unblocks": [
+        "runtime verification of the skill and role files",
+        "codex exec based loop"
+      ]
+    },
+    {
+      "id": "T-15",
+      "blocker": "No scheduler or background runner configured or tested; 'continue working all day' not operational",
+      "decision_ref": "AUTH-SCHEDULER",
+      "unblocks": [
+        "unattended continuation"
+      ]
+    }
+  ],
+  "owner_decisions": [
+    {
+      "id": "D-01",
+      "question": "Name an independent human reviewer",
+      "status": "open"
+    },
+    {
+      "id": "D-02",
+      "question": "Handling of literal CI credential on live branches",
+      "status": "open"
+    },
+    {
+      "id": "D-03",
+      "question": "Identity provider and workload identity model",
+      "status": "open"
+    },
+    {
+      "id": "D-04",
+      "question": "Channel-failure policy (strict fail-closed vs sealed degraded mode)",
+      "status": "open"
+    },
+    {
+      "id": "D-05",
+      "question": "Idempotency semantics",
+      "status": "open"
+    },
+    {
+      "id": "D-06",
+      "question": "Decision-authority design and dual approval",
+      "status": "open"
+    },
+    {
+      "id": "D-07",
+      "question": "Runtime database privilege model",
+      "status": "open"
+    },
+    {
+      "id": "D-08",
+      "question": "Custody, collector domain, hosting target",
+      "status": "open"
+    },
+    {
+      "id": "D-09",
+      "question": "Signing technology and key custody",
+      "status": "open"
+    },
+    {
+      "id": "D-10",
+      "question": "Oversight body, appointment and recusal rules",
+      "status": "open"
+    },
+    {
+      "id": "D-11",
+      "question": "Merge order for stacked PRs (#2 then #4; #5 then #6)",
+      "status": "open"
+    },
+    {
+      "id": "D-12",
+      "question": "Repair of PR #5 validator config outside PR #12 (superseded file set)",
+      "status": "open"
+    },
+    {
+      "id": "AUTH-CODEX-LOGIN",
+      "question": "Authorize logging in Codex for a runtime test (uses the owner's account and may incur usage)?",
+      "status": "open"
+    },
+    {
+      "id": "AUTH-SCHEDULER",
+      "question": "Authorize a scheduled or persistent runner (needs an environment and may use resources)?",
+      "status": "open"
+    }
+  ],
+  "branches_and_prs": [
+    {
+      "ref": "main",
+      "sha": "924d81b4d2c637152e39b54c9022eb79b964f2708c6a7f4c953d975453d3f24d",
+      "role": "canonical v1.3 documents only",
+      "authorization": "owner-merged PRs #7, #8 (closed, merged)"
+    },
+    {
+      "ref": "feat/ei-02-synthetic-authorization-slice",
+      "pr": 2,
+      "sha": "dc7efa3",
+      "role": "EI-02 slice",
+      "authorization": "earlier attachments; not modified in this cycle"
+    },
+    {
+      "ref": "feat/ei-03-synthetic-source-registry",
+      "pr": 4,
+      "sha": "e404a69",
+      "role": "EI-03 slice",
+      "authorization": "owner answer 2026-12-16: fix CI on existing branches"
+    },
+    {
+      "ref": "chore/ci-recovery-control",
+      "pr": 5,
+      "sha": "231141e",
+      "role": "CI recovery; source of validator files",
+      "authorization": "not modified"
+    },
+    {
+      "ref": "feat/independent-ai-review-board",
+      "pr": 6,
+      "sha": "e7dc19b",
+      "role": "review board; merge of PR #5 head",
+      "authorization": "owner answer 2026-12-16: fix CI on existing branches"
+    },
+    {
+      "ref": "ci/remove-literal-ci-credential",
+      "pr": 10,
+      "sha": "7591b05",
+      "role": "literal-credential removal (draft)",
+      "authorization": "not modified"
+    },
+    {
+      "ref": "scratch/ei02-candidate-pg17-validation",
+      "pr": 9,
+      "sha": "1a976a2",
+      "role": "PG17 candidate validation (draft)",
+      "authorization": "not modified"
+    },
+    {
+      "ref": "scratch/restricted-role-pg17-validation",
+      "pr": 11,
+      "sha": "a1fe2c9",
+      "role": "restricted-role validation (draft)",
+      "authorization": "not modified"
+    },
+    {
+      "ref": "docs/skill-orchestration-qa-section-15",
+      "pr": 12,
+      "sha": "4f7248ebc85aacc9ac99e7c1b0b4548575d679f1bc5cf67df56d68875b26cfd8",
+      "role": "SKILL section 15, v1.3 validator config (draft)",
+      "authorization": "owner answer 2026-12-16: draft PR for SKILL section 15; validator fix within the same dedicated branch"
+    },
+    {
+      "ref": "feat/ci-engineering-status-tests",
+      "pr": 13,
+      "sha": "12ceded7feb85030d1430cbb2dc638819d9ffd0a2ebedf1325f8ba048f7ffce9",
+      "role": "CI step for status tests (demo, stacked on #12; draft)",
+      "authorization": "autonomous engineering authority (owner attachment 69a83abb, section 7: CI test automation, draft PRs)"
+    }
+  ],
+  "test_results": [
+    {
+      "id": "TR-01",
+      "command": "npm run format:check && npm run lint && npm run typecheck (analyst-web, EI-03 worktree)",
+      "result": "pass",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "TR-02",
+      "command": "validate_docs.py with PR #5 config on PR #6 tree",
+      "result": "pass, 23 files",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "TR-03",
+      "command": "validate_docs.py with v1.3 config on PR #12 tree",
+      "result": "pass, 3 files; negative test fails as expected",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "TR-04",
+      "command": "CI BANTAY CI on e404a69; BANTAY Documentation Validation on e7dc19b and c2b8b2a",
+      "result": "success",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "TR-05",
+      "command": "python3 -m pytest scripts/test_engineering_status.py .github/scripts/test_validate_docs.py",
+      "result": "34 passed (on 4f7248e)",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "TR-06",
+      "command": "CI on PR #13 head 12ceded: Run engineering status tests (Python 3.12)",
+      "result": "success, all steps success",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "TR-07",
+      "command": "Mutation check: mode check disabled in scratch copy",
+      "result": "2 failures, exit 1 (as required)",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "TR-08",
+      "command": "Zero-test discovery with test file removed",
+      "result": "3.13 exit 5; 3.12 exit 5; 3.11 exit 0 (pinned to 3.12)",
+      "date": "2026-12-16"
+    }
+  ],
+  "agentic_qa": [
+    {
+      "id": "QA-01",
+      "subject": "PR #13 head aba879b",
+      "reviewer_context": "same-environment",
+      "independence_claimed": false,
+      "result": "PASS with findings",
+      "findings": [
+        "Py3.11 silent green (fixed: pin 3.12)",
+        "if: always() missing (fixed)",
+        "commit message claim incomplete (noted)",
+        "empty recorded sha not drift (fixed)"
+      ],
+      "reviewer": "fresh general-purpose agent, same filesystem and model family"
+    },
+    {
+      "id": "QA-02",
+      "subject": "PR #13 head c85e4e2",
+      "reviewer_context": "same-environment",
+      "independence_claimed": false,
+      "result": "PASS with one minor finding",
+      "findings": [
+        "short recorded sha accepted (fixed in 12ceded)"
+      ],
+      "reviewer": "same agent, re-check of fixes"
+    },
+    {
+      "id": "QA-03",
+      "subject": "Commit 7e500a1 message",
+      "reviewer_context": "same-environment",
+      "independence_claimed": false,
+      "result": "Message incorrect (claimed a merge that did not happen); corrected by merge commit 1c08107 and note c85e4e2",
+      "findings": [
+        "process error recorded"
+      ],
+      "reviewer": "orchestrator self-audit"
+    }
+  ],
+  "authorization_record": [
+    {
+      "action": "Draft PR for SKILL section 15; fix CI on existing branches; synthetic-only",
+      "source": "owner AskUserQuestion answers, 2026-12-16 (cycle 2)"
+    },
+    {
+      "action": "Persistent orchestration installation, PR #12 validation gap, AGENTS/SKILL/agent/skill/checkpoint work on dedicated branches; draft PR updates; no merge; no force push",
+      "source": "attachment 69a83abb-attachment.txt, sections 7 and 11"
+    },
+    {
+      "action": "Unverified authorization: merge commit e7dc19b carries no attribution lines (disclosed); commit history on EI-02 branch attributed to owner account, authorizing actor not verifiable from git metadata",
+      "source": "git metadata; disclosed"
+    },
+    {
+      "action": "Installation of persistent orchestration model on dedicated branches; draft PRs; no merge; no force",
+      "source": "attachment 69a83abb sections 7, 11"
+    },
+    {
+      "action": "Process error: commit 7e500a1 claimed a merge it did not contain. Disclosed, corrected by later commits; no history rewrite",
+      "source": "self-audit, QA-03"
+    },
+    {
+      "action": "Unverified: setup-python@v6 tag resolution (CI success on 12ceded shows it resolves on the runner)",
+      "source": "CI run 49757340913"
+    }
+  ]
+}

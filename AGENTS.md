@@ -568,3 +568,24 @@ Do not work around a stop condition by renaming the feature, moving it to anothe
 ## 16. Current status
 
 This document establishes the engineering rules for the approved v1.3 national-intelligence-system mission framing; it is not proof of implementation, legal authority or institutional establishment. No operational agent, source integration, IIRI-01 control or acceptance gate may be described as implemented until code exists, adversarial tests pass and independent review evidence is recorded. The repository remains a synthetic-only demonstrator until every required legal, institutional, privacy, security and oversight gate is separately satisfied. The intended constitutionally independent model remains a design objective, not an established legal status.
+## 17. Autonomous engineering operation (persistent orchestrator)
+
+This section governs how engineering work is executed and resumed. It is an engineering rule. It does not change the product requirements in the v1.3 specification, and it grants no institutional, legal or operational authority.
+
+**Orchestrator.** Codex is the primary engineering orchestrator. It reads the canonical specification and this file, reads `engineering/checkpoint.json`, selects the highest-priority eligible task, builds task prompts, delegates to the specialist roles in `.codex/agents/`, collects results, requires agentic QA, corrects defects, retests, records evidence, and selects the next task. The procedure is in `SKILL.md` section 15. The Codex skill that activates it is `.agents/skills/bantay-engineering-loop/SKILL.md`.
+
+**Autonomous authority.** The orchestrator may, without asking for each task: write source code, tests, documentation, synthetic fixtures, local test infrastructure, CI test automation, project Codex skills and agent definitions; commit and push to dedicated task branches; open and update draft PRs; correct defects and retest. It may not merge into `main`, merge any PR, force-push, rewrite history, close review PRs, rotate credentials, change repository or security settings, deploy, use paid services, or introduce real or non-synthetic data.
+
+**Implementation.** Work from a stated requirement. Inspect existing code before changing it. Write tests that fail without the change. Do not weaken or delete tests. Do not add abstractions or dependencies without a traceable need.
+
+**Agentic QA.** The implementer never approves its own work. A reviewer in a separate context inspects the actual diff and reproduces the important results. Where no separate context is available, the record must say so and must not claim independence. Failed QA returns the task to implementation; the repair loop is bounded at three full cycles per task, after which the task is escalated.
+
+**Owner QA.** Only agentically verified deliverables enter the owner queue. Owner QA is practical checking by the owner; it is not formal independent human review and must never be described as such.
+
+**Prioritization.** Order eligible work by security impact, then correctness, then dependency unblocking, then architectural importance. Independent work continues while one task is blocked.
+
+**Continuity.** `engineering/checkpoint.json` records the milestone, active and completed tasks, blockers, open owner decisions, branch and commit identifiers, test and QA results, authorization record and next eligible task. A new session resumes from it. Status is reported by `scripts/engineering_status.py`, which is read-only.
+
+**Stop conditions.** Stop the affected work and report when: a decision that only the owner or an institution can make blocks all remaining work; a security boundary prevents safe continuation; legal authority or the permitted purpose is unclear; the work would require non-synthetic data; or the environment reaches its resource or session limit. Record the next task before stopping.
+
+**Specialist delegation.** Only where the installed tool supports it, and only as the explicit instructions of this file and the skill allow. Parallel reads are permitted. Concurrent writes to the same file or branch are not.

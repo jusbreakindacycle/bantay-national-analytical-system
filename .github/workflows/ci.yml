@@ -67,9 +67,6 @@ jobs:
           fi
           echo "DATABASE_URL=postgresql+psycopg://bantay:${PW}@127.0.0.1:5432/bantay" >> "${GITHUB_ENV}"
           unset PW
-      - name: Remove ephemeral PostgreSQL container
-        if: always()
-        run: docker rm -f bantay-pg >/dev/null 2>&1 || true
       - name: Apply clean PostgreSQL migration
         working-directory: backend
         run: alembic upgrade head
@@ -104,6 +101,9 @@ jobs:
       - name: Dependency audit
         working-directory: backend
         run: pip-audit
+      - name: Remove ephemeral PostgreSQL container
+        if: always()
+        run: docker rm -f bantay-pg >/dev/null 2>&1 || true
 
   frontend:
     name: Frontend quality and browser boundary tests

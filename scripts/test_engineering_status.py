@@ -92,6 +92,12 @@ class DriftTests(unittest.TestCase):
         drift = es.compare_with_live(d, {"main": SHA_A, "feat/y": SHA_B})
         self.assertTrue(any("feat/y" in x and "no commit id" in x for x in drift))
 
+    def test_short_recorded_sha_is_reported(self):
+        d = valid()
+        d["branches_and_prs"].append({"ref": "feat/z", "sha": "bbb"})
+        drift = es.compare_with_live(d, {"main": SHA_A, "feat/z": SHA_B})
+        self.assertTrue(any("too short" in x for x in drift))
+
     def test_main_mismatch_reported(self):
         self.assertTrue(es.compare_with_live(valid(), {"main": SHA_B}))
 

@@ -100,6 +100,9 @@ def authorize_and_record(
     )
     session.add(decision)
     try:
+        # Flush the decision first: the session is created with autoflush=False, so the
+        # audit event's foreign key would otherwise be inserted before its decision row.
+        session.flush()
         append_authorization_event(
             session,
             policy_decision_id=decision_id,

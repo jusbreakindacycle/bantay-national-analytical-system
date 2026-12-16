@@ -32,6 +32,11 @@ jobs:
           git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin "refs/heads/${branch}:refs/remotes/origin/${branch}"
           git checkout --detach "refs/remotes/origin/${branch}"
 
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
       - name: Validate governance documentation
         run: python3 .github/scripts/validate_docs.py --root . --config .github/doc-validation.json
 
@@ -39,4 +44,8 @@ jobs:
         run: python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
 
       - name: Run engineering status tests
+        # Runs even if the validator failed, so both results are reported.
+        # Python 3.12 is pinned: on 3.11 and earlier, discovering zero tests exits 0.
+        # On 3.12 and later it exits 5, so a removed or renamed test file fails.
+        if: always()
         run: python3 -m unittest discover -s scripts -p 'test_*.py' -v

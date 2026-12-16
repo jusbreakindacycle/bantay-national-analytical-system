@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
-  "updated_utc": "2026-12-16T09:00:00Z",
+  "updated_utc": "2026-12-16T09:30:00Z",
   "canonical_main_sha": "924d81b4d2c637152e39b54c9022eb79b964f2708c6a7f4c953d975453d3f24d",
   "mode": "synthetic-only",
-  "milestone": "E1 - persistent engineering operating model installed; validation gap closed; orchestration demo pending",
-  "active_task": "T-08 end-to-end synthetic engineering-loop demonstration",
-  "next_eligible_task": "T-09 owner decision: named independent human reviewer (blocks every 'reviewed' status)",
+  "milestone": "E2 - persistent orchestration installed and demonstrated end-to-end on a synthetic CI task; owner review pending",
+  "active_task": null,
+  "next_eligible_task": "T-10 owner decision D-01: name an independent human reviewer (blocks every 'reviewed' status)",
   "completed": [
     {
       "id": "T-01",
@@ -31,6 +31,26 @@
       "id": "T-05",
       "summary": "v1.3 documentation validation config added to PR #12 branch (validator unchanged); negative test confirmed failure detection",
       "evidence": "CI run on c2b8b2a = success; local negative test exit 1"
+    },
+    {
+      "id": "T-06",
+      "summary": "PR #12 validation gap closed: v1.3 validator config on PR #12 branch; PR #12 docs check SUCCESS on e4bad07",
+      "evidence": "CI run on PR #12 head = success"
+    },
+    {
+      "id": "T-07",
+      "summary": "Persistent orchestration installed on PR #12: AGENTS.md s17, SKILL.md s15 procedures, Codex skill, nine role definitions, checkpoint, read-only status script (19 tests)",
+      "evidence": "PR #12 commits 703e424, 3203d8a, e4bad07, 4ce4c40, 4f7248e"
+    },
+    {
+      "id": "T-08",
+      "summary": "End-to-end demo on a synthetic CI task: implement CI step (PR #13), test, mutation check, agentic QA (same-environment), 3 QA-driven fixes, re-QA, CI success",
+      "evidence": "PR #13 head 12ceded: Documentation validation = success, all steps success"
+    },
+    {
+      "id": "T-09",
+      "summary": "Codex 0.178.0 installed in scratch; features and exec flags inspected; static binary strings checked for AGENTS.md and .agents/skills and .codex/agents; runtime not tested (no login)",
+      "evidence": "engineering/checkpoint.json#blocked T-14"
     }
   ],
   "blocked": [
@@ -66,6 +86,23 @@
       "unblocks": [
         "authentication",
         "per-agent identities"
+      ]
+    },
+    {
+      "id": "T-14",
+      "blocker": "Codex runtime test blocked: not logged in; no paid API use authorized. Skill discovery and .codex/agents format unverified.",
+      "decision_ref": "AUTH-CODEX-LOGIN",
+      "unblocks": [
+        "runtime verification of the skill and role files",
+        "codex exec based loop"
+      ]
+    },
+    {
+      "id": "T-15",
+      "blocker": "No scheduler or background runner configured or tested; 'continue working all day' not operational",
+      "decision_ref": "AUTH-SCHEDULER",
+      "unblocks": [
+        "unattended continuation"
       ]
     }
   ],
@@ -129,6 +166,16 @@
       "id": "D-12",
       "question": "Repair of PR #5 validator config outside PR #12 (superseded file set)",
       "status": "open"
+    },
+    {
+      "id": "AUTH-CODEX-LOGIN",
+      "question": "Authorize logging in Codex for a runtime test (uses the owner's account and may incur usage)?",
+      "status": "open"
+    },
+    {
+      "id": "AUTH-SCHEDULER",
+      "question": "Authorize a scheduled or persistent runner (needs an environment and may use resources)?",
+      "status": "open"
     }
   ],
   "branches_and_prs": [
@@ -190,9 +237,16 @@
     {
       "ref": "docs/skill-orchestration-qa-section-15",
       "pr": 12,
-      "sha": "c2b8b2a",
+      "sha": "4f7248ebc85aacc9ac99e7c1b0b4548575d679f1bc5cf67df56d68875b26cfd8",
       "role": "SKILL section 15, v1.3 validator config (draft)",
       "authorization": "owner answer 2026-12-16: draft PR for SKILL section 15; validator fix within the same dedicated branch"
+    },
+    {
+      "ref": "feat/ci-engineering-status-tests",
+      "pr": 13,
+      "sha": "12ceded7feb85030d1430cbb2dc638819d9ffd0a2ebedf1325f8ba048f7ffce9",
+      "role": "CI step for status tests (demo, stacked on #12; draft)",
+      "authorization": "autonomous engineering authority (owner attachment 69a83abb, section 7: CI test automation, draft PRs)"
     }
   ],
   "test_results": [
@@ -219,9 +273,70 @@
       "command": "CI BANTAY CI on e404a69; BANTAY Documentation Validation on e7dc19b and c2b8b2a",
       "result": "success",
       "date": "2026-12-16"
+    },
+    {
+      "id": "TR-05",
+      "command": "python3 -m pytest scripts/test_engineering_status.py .github/scripts/test_validate_docs.py",
+      "result": "34 passed (on 4f7248e)",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "TR-06",
+      "command": "CI on PR #13 head 12ceded: Run engineering status tests (Python 3.12)",
+      "result": "success, all steps success",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "TR-07",
+      "command": "Mutation check: mode check disabled in scratch copy",
+      "result": "2 failures, exit 1 (as required)",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "TR-08",
+      "command": "Zero-test discovery with test file removed",
+      "result": "3.13 exit 5; 3.12 exit 5; 3.11 exit 0 (pinned to 3.12)",
+      "date": "2026-12-16"
     }
   ],
-  "agentic_qa": [],
+  "agentic_qa": [
+    {
+      "id": "QA-01",
+      "subject": "PR #13 head aba879b",
+      "reviewer_context": "same-environment",
+      "independence_claimed": false,
+      "result": "PASS with findings",
+      "findings": [
+        "Py3.11 silent green (fixed: pin 3.12)",
+        "if: always() missing (fixed)",
+        "commit message claim incomplete (noted)",
+        "empty recorded sha not drift (fixed)"
+      ],
+      "reviewer": "fresh general-purpose agent, same filesystem and model family"
+    },
+    {
+      "id": "QA-02",
+      "subject": "PR #13 head c85e4e2",
+      "reviewer_context": "same-environment",
+      "independence_claimed": false,
+      "result": "PASS with one minor finding",
+      "findings": [
+        "short recorded sha accepted (fixed in 12ceded)"
+      ],
+      "reviewer": "same agent, re-check of fixes"
+    },
+    {
+      "id": "QA-03",
+      "subject": "Commit 7e500a1 message",
+      "reviewer_context": "same-environment",
+      "independence_claimed": false,
+      "result": "Message incorrect (claimed a merge that did not happen); corrected by merge commit 1c08107 and note c85e4e2",
+      "findings": [
+        "process error recorded"
+      ],
+      "reviewer": "orchestrator self-audit"
+    }
+  ],
   "authorization_record": [
     {
       "action": "Draft PR for SKILL section 15; fix CI on existing branches; synthetic-only",
@@ -234,6 +349,18 @@
     {
       "action": "Unverified authorization: merge commit e7dc19b carries no attribution lines (disclosed); commit history on EI-02 branch attributed to owner account, authorizing actor not verifiable from git metadata",
       "source": "git metadata; disclosed"
+    },
+    {
+      "action": "Installation of persistent orchestration model on dedicated branches; draft PRs; no merge; no force",
+      "source": "attachment 69a83abb sections 7, 11"
+    },
+    {
+      "action": "Process error: commit 7e500a1 claimed a merge it did not contain. Disclosed, corrected by later commits; no history rewrite",
+      "source": "self-audit, QA-03"
+    },
+    {
+      "action": "Unverified: setup-python@v6 tag resolution (CI success on 12ceded shows it resolves on the runner)",
+      "source": "CI run 49757340913"
     }
   ]
 }

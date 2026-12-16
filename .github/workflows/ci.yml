@@ -46,13 +46,25 @@ jobs:
           docker run -d --name bantay-pg \
             -e POSTGRES_DB=bantay -e POSTGRES_USER=bantay -e POSTGRES_PASSWORD="${PW}" \
             -p 127.0.0.1:5432:5432 postgres:17-alpine >/dev/null
-          for attempt in $(seq 1 60); do
-            if docker exec bantay-pg pg_isready -U bantay -d bantay >/dev/null 2>&1; then
-              break
+          # The image first starts a temporary server that listens only on a Unix socket,
+          # so readiness must be checked over TCP on the published address, several times
+          # in a row, before the server is trusted.
+          ready=0
+          for attempt in $(seq 1 90); do
+            if docker exec bantay-pg pg_isready -h 127.0.0.1 -p 5432 -U bantay -d bantay >/dev/null 2>&1; then
+              ready=$((ready + 1))
+              if [ "${ready}" -ge 3 ]; then
+                break
+              fi
+            else
+              ready=0
             fi
-            sleep 2
+            sleep 1
           done
-          docker exec bantay-pg pg_isready -U bantay -d bantay >/dev/null
+          if [ "${ready}" -lt 3 ]; then
+            echo "PostgreSQL did not become ready over TCP" >&2
+            exit 1
+          fi
           echo "DATABASE_URL=postgresql+psycopg://bantay:${PW}@127.0.0.1:5432/bantay" >> "${GITHUB_ENV}"
           unset PW
       - name: Remove ephemeral PostgreSQL container

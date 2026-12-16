@@ -72,7 +72,9 @@ def compare_with_live(data: dict, live: dict[str, str]) -> list[str]:
     for entry in data.get("branches_and_prs", []):
         ref = entry.get("ref")
         recorded = str(entry.get("sha", ""))
-        if ref not in live:
+        if not recorded:
+            drift.append(f"{ref}: no commit id recorded; cannot verify")
+        elif ref not in live:
             drift.append(f"{ref}: not found live (recorded {recorded[:7]})")
         elif not live[ref].startswith(recorded):
             drift.append(f"{ref}: live {live[ref][:7]}, recorded {recorded[:7]}")

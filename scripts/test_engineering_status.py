@@ -86,6 +86,12 @@ class DriftTests(unittest.TestCase):
         d["branches_and_prs"].append({"ref": "gone", "sha": SHA_A})
         self.assertTrue(any("not found live" in x for x in es.compare_with_live(d, {"main": SHA_A})))
 
+    def test_empty_recorded_sha_is_reported_not_treated_as_match(self):
+        d = valid()
+        d["branches_and_prs"].append({"ref": "feat/y", "sha": ""})
+        drift = es.compare_with_live(d, {"main": SHA_A, "feat/y": SHA_B})
+        self.assertTrue(any("feat/y" in x and "no commit id" in x for x in drift))
+
     def test_main_mismatch_reported(self):
         self.assertTrue(es.compare_with_live(valid(), {"main": SHA_B}))
 

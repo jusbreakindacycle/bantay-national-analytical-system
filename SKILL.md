@@ -332,7 +332,8 @@ Contents, in this order: what was built; why; requirements satisfied (IDs); actu
 ### 15.10 Maintenance and stop report (acceptance: backlog updated after each cycle)
 1. Maintenance categories: security vulnerabilities; dependency updates; regression defects; architecture drift; authentication and privilege integrity; database and migration health; AI-agent behaviour and boundaries; evidence integrity; test reliability; recovery readiness; technical debt; documentation accuracy.
 2. A maintenance item is operational only after it has been configured and verified. Background or scheduled runs are not claimed unless configured and tested.
-3. Stop report contents: milestone; completed tasks; blocked tasks with their blockers; open owner decisions (only those that genuinely need owner authority); the next eligible task; exact branch and commit state.
+3. The documentation workflow runs the validator self-tests and the engineering status tests (`scripts/test_engineering_status.py`) on pull requests. A regression in either fails that workflow.
+4. Stop report contents: milestone; completed tasks; blocked tasks with their blockers; open owner decisions (only those that genuinely need owner authority); the next eligible task; exact branch and commit state.
 
 ### 15.11 Project state (acceptance: a new session resumes without re-investigation)
 1. `engineering/checkpoint.json` is the single machine-readable checkpoint. It is updated in the same commit as the work it records.

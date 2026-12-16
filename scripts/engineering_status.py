@@ -74,6 +74,8 @@ def compare_with_live(data: dict, live: dict[str, str]) -> list[str]:
         recorded = str(entry.get("sha", ""))
         if not recorded:
             drift.append(f"{ref}: no commit id recorded; cannot verify")
+        elif len(recorded) < 7:
+            drift.append(f"{ref}: recorded commit id '{recorded}' is too short to verify (need at least 7 characters)")
         elif ref not in live:
             drift.append(f"{ref}: not found live (recorded {recorded[:7]})")
         elif not live[ref].startswith(recorded):

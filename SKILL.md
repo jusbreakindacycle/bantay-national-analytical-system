@@ -278,4 +278,22 @@ Do not start with an LLM agent that can search sources. First prove that the sys
 
 ---
 
+## 15. Orchestration, agentic QA and human QA packaging
+
+This section governs how engineering cycles are run and reported. It does not change the product requirements in the v1.3 specification or the engineering rules in `AGENTS.md`.
+
+15.1 **Orchestration state.** Each engineering cycle records the current milestone, active issue, completed and blocked work, pending owner decisions, test and QA evidence, known defects, next eligible tasks, and the exact repository and commit state. Record this in the relevant GitHub Issues and pull requests. Do not create `TODO.md` or any other root-level planning file (§12).
+
+15.2 **Task prompts.** The coordinating agent derives each specialist task's scope, exclusions, acceptance criteria and required tests from the governing issue. Task prompts are generated per task, are not stored as repository documents, and are never treated as authority over the specification or `AGENTS.md`.
+
+15.3 **Agentic QA.** Before any deliverable is presented for owner review, a QA activity separate from the implementer inspects the complete diff, reproduces the important test results, and records its findings. Where a separate agent context is unavailable, the QA record must say so. Such a record is not independent review and must not be described as one. Implementation agents never approve their own work (§5, §8).
+
+15.4 **Human QA package.** Prepared only after agentic QA passes. It contains: the capability and its requirement; acceptance criteria; an implementation summary; the automated tests run and their actual results; security and adversarial results; known limitations and residual risks; the exact environment and commands; a step-by-step checklist written for a non-developer owner, with the expected result and pass/fail criteria for each step; the evidence the owner should capture; and instructions for reporting defects. Owner QA is never presented as institutional independent review (§8 of `AGENTS.md`).
+
+15.5 **Maintenance backlog.** Maintenance is tracked as GitHub Issues under these headings: dependency and vulnerability updates; security regression; test reliability; specification drift; migration integrity; performance and resource use; credential and permission hygiene; backup and recovery readiness; operational-agent policy compliance; documentation accuracy; and technical debt. A maintenance item is described as operational only after it has been configured and verified.
+
+15.6 **Stop conditions.** Apply the stop conditions in `AGENTS.md` §15. When a task is blocked, record the exact blocker, the available alternatives and their consequences, and the owner decision required. Independent unblocked work continues.
+
+---
+
 **End of skill.**

@@ -11,6 +11,8 @@ from bantay.synthetic.seed import LEGAL_BASIS, PURPOSE
 PAYLOAD = {
     "matter_id": "SYN-MATTER-001",
     "record_id": "SYN-RECORD-001",
+    "source_id": "SYN-SOURCE-001",
+    "requested_fields": ["title", "content"],
     "purpose_code": PURPOSE,
     "legal_basis_reference": LEGAL_BASIS,
 }
@@ -32,13 +34,16 @@ def test_authorized_synthetic_request_returns_record_and_is_audited(
     )
     assert response.status_code == 200
     body = response.json()
-    assert body["record_id"] == "SYN-RECORD-001"
+    assert set(body["fields"]) == {"title", "content"}
+    assert body["fields"]["title"] == "Synthetic procurement record A"
+    assert "FICTIONAL TEST MATERIAL ONLY" in body["fields"]["content"]
     assert body["is_synthetic"] is True
-    assert "FICTIONAL TEST MATERIAL ONLY" in body["content"]
     decision = db_session.scalar(select(PolicyDecision).order_by(PolicyDecision.decided_at.desc()))
     event = db_session.scalar(select(AuditEvent).order_by(AuditEvent.sequence.desc()))
     assert decision is not None and decision.allowed is True
     assert decision.reason_code == "authorized"
+    assert decision.source_id == "SYN-SOURCE-001"
+    assert decision.requested_fields == ["title", "content"]
     assert event is not None and event.event_type == "authorization.allowed"
     assert event.decision == "allow"
     assert verify_audit_chain(db_session) is True
@@ -55,6 +60,8 @@ def test_missing_actor_is_denied_without_record_content(client, db_session: Sess
     assert decision.actor_id == "anonymous"
     assert decision.reason_code == "actor_unrecognized"
     assert event is not None and event.event_type == "authorization.denied"
+    assert event.source_id == "SYN-SOURCE-001"
+    assert event.requested_fields == ["title", "content"]
     assert event.decision == "deny"
     assert verify_audit_chain(db_session) is True
 
@@ -152,6 +159,8 @@ def _append_test_event(db_session: Session) -> None:
         actor_id="synthetic-analyst-001",
         matter_id="SYN-MATTER-001",
         resource_id="SYN-RECORD-001",
+        source_id="SYN-SOURCE-001",
+        requested_fields=("title", "content"),
         purpose_code=PURPOSE,
         legal_basis_reference=LEGAL_BASIS,
         correlation_id="audit-chain-test",
@@ -164,3 +173,67 @@ def test_both_allowed_and_denied_decisions_are_recorded(client, db_session: Sess
     assert db_session.scalar(select(func.count()).select_from(PolicyDecision)) == 2
     assert db_session.scalar(select(func.count()).select_from(AuditEvent)) == 2
     assert verify_audit_chain(db_session) is True
+
+
+def test_unknown_source_is_denied_and_audited(client, db_session: Session) -> None:
+    response = _post(client, payload={**PAYLOAD, "source_id": "SYN-SOURCE-MISSING"})
+    assert response.status_code == 403
+    assert "FICTIONAL TEST MATERIAL ONLY" not in response.text
+    decision = db_session.scalar(select(PolicyDecision).order_by(PolicyDecision.decided_at.desc()))
+    event = db_session.scalar(select(AuditEvent).order_by(AuditEvent.sequence.desc()))
+    assert decision is not None and decision.reason_code == "source_not_found"
+    assert decision.source_id == "SYN-SOURCE-MISSING"
+    assert decision.requested_fields == ["title", "content"]
+    assert event is not None and event.source_id == "SYN-SOURCE-MISSING"
+    assert verify_audit_chain(db_session) is True
+
+
+def test_disabled_source_is_denied_and_audited(client, db_session: Session) -> None:
+    response = _post(client, payload={**PAYLOAD, "source_id": "SYN-SOURCE-002"})
+    assert response.status_code == 403
+    decision = db_session.scalar(select(PolicyDecision).order_by(PolicyDecision.decided_at.desc()))
+    assert decision is not None and decision.reason_code == "source_disabled"
+    assert verify_audit_chain(db_session) is True
+
+
+def test_source_outside_matter_scope_is_denied_and_audited(client, db_session: Session) -> None:
+    response = _post(client, payload={**PAYLOAD, "source_id": "SYN-SOURCE-003"})
+    assert response.status_code == 403
+    decision = db_session.scalar(select(PolicyDecision).order_by(PolicyDecision.decided_at.desc()))
+    assert decision is not None and decision.reason_code == "source_out_of_scope"
+    assert verify_audit_chain(db_session) is True
+
+
+def test_mixed_allowed_and_disallowed_fields_are_denied_as_a_whole(
+    client, db_session: Session
+) -> None:
+    response = _post(
+        client,
+        payload={**PAYLOAD, "requested_fields": ["title", "administrative_notes"]},
+    )
+    assert response.status_code == 403
+    assert "FICTIONAL TEST MATERIAL ONLY" not in response.text
+    decision = db_session.scalar(select(PolicyDecision).order_by(PolicyDecision.decided_at.desc()))
+    event = db_session.scalar(select(AuditEvent).order_by(AuditEvent.sequence.desc()))
+    assert decision is not None and decision.reason_code == "field_out_of_scope"
+    assert decision.requested_fields == ["title", "administrative_notes"]
+    assert event is not None and event.requested_fields == ["title", "administrative_notes"]
+    assert verify_audit_chain(db_session) is True
+
+
+def test_empty_requested_fields_are_denied_and_audited(client, db_session: Session) -> None:
+    response = _post(client, payload={**PAYLOAD, "requested_fields": []})
+    assert response.status_code == 403
+    decision = db_session.scalar(select(PolicyDecision).order_by(PolicyDecision.decided_at.desc()))
+    assert decision is not None and decision.reason_code == "fields_required"
+    assert decision.requested_fields == []
+    assert verify_audit_chain(db_session) is True
+
+
+def test_audit_hash_covers_requested_fields(db_session: Session) -> None:
+    _append_test_event(db_session)
+    event = db_session.scalar(select(AuditEvent).order_by(AuditEvent.sequence.desc()))
+    assert event is not None
+    event.requested_fields = ["title"]
+    db_session.flush()
+    assert verify_audit_chain(db_session) is False

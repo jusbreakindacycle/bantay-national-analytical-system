@@ -15,9 +15,10 @@ from bantay.authorization.policy import (
     MatterContext,
     PolicyInput,
     PolicyResult,
+    SourceContext,
     evaluate_policy,
 )
-from bantay.models import PolicyDecision, SyntheticActor, SyntheticMatter
+from bantay.models import PolicyDecision, SyntheticActor, SyntheticMatter, SyntheticSource
 
 
 class AuditPersistenceError(RuntimeError):
@@ -35,6 +36,8 @@ def authorize_and_record(
     actor_id: str | None,
     matter_id: str,
     resource_id: str,
+    source_id: str,
+    requested_fields: tuple[str, ...],
     purpose_code: str,
     legal_basis_reference: str,
     correlation_id: str,
@@ -43,6 +46,7 @@ def authorize_and_record(
         session.get(SyntheticActor, actor_id) if actor_id and environment == "synthetic" else None
     )
     matter = session.get(SyntheticMatter, matter_id)
+    source = session.get(SyntheticSource, source_id)
     actor_context = (
         ActorContext(
             actor_id=actor.actor_id,
@@ -62,10 +66,24 @@ def authorize_and_record(
             authorized_actor_ids=tuple(matter.authorized_actor_ids),
             allowed_actions=tuple(matter.allowed_actions),
             allowed_resource_ids=tuple(matter.allowed_resource_ids),
+            allowed_source_ids=tuple(matter.allowed_source_ids),
+            allowed_fields=tuple(matter.allowed_fields),
             expires_at=_utc(matter.expires_at),
             is_synthetic=matter.is_synthetic,
         )
         if matter
+        else None
+    )
+    source_context = (
+        SourceContext(
+            source_id=source.source_id,
+            classification=source.classification,
+            status=source.status,
+            permitted_purposes=tuple(source.permitted_purposes),
+            available_fields=tuple(source.available_fields),
+            is_synthetic=source.is_synthetic,
+        )
+        if source
         else None
     )
     now = datetime.now(UTC)
@@ -74,6 +92,8 @@ def authorize_and_record(
             environment=environment,
             actor=actor_context,
             matter=matter_context,
+            source=source_context,
+            requested_fields=requested_fields,
             action=SYNTHETIC_RECORD_READ,
             resource_id=resource_id,
             purpose_code=purpose_code,
@@ -90,6 +110,8 @@ def authorize_and_record(
         action=SYNTHETIC_RECORD_READ,
         resource_id=resource_id,
         matter_id=matter_id,
+        source_id=source_id,
+        requested_fields=list(requested_fields),
         purpose_code=purpose_code,
         legal_basis_reference=legal_basis_reference,
         allowed=result.allowed,
@@ -107,6 +129,8 @@ def authorize_and_record(
             action=SYNTHETIC_RECORD_READ,
             resource_id=resource_id,
             matter_id=matter_id,
+            source_id=source_id,
+            requested_fields=list(requested_fields),
             decision=result.decision,
             reason_code=result.reason_code,
             policy_version=POLICY_VERSION,

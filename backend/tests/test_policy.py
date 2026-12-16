@@ -9,6 +9,7 @@ from bantay.authorization.policy import (
     ActorContext,
     MatterContext,
     PolicyInput,
+    SourceContext,
     evaluate_policy,
 )
 from bantay.synthetic.seed import LEGAL_BASIS, PURPOSE
@@ -20,6 +21,14 @@ ACTOR = ActorContext(
     is_active=True,
     is_synthetic=True,
 )
+SOURCE = SourceContext(
+    source_id="SYN-SOURCE-001",
+    classification="synthetic",
+    status="enabled",
+    permitted_purposes=(PURPOSE,),
+    available_fields=("record_id", "title", "content"),
+    is_synthetic=True,
+)
 MATTER = MatterContext(
     matter_id="SYN-MATTER-001",
     status="approved",
@@ -28,6 +37,8 @@ MATTER = MatterContext(
     authorized_actor_ids=("synthetic-analyst-001",),
     allowed_actions=("synthetic.record.read",),
     allowed_resource_ids=("SYN-RECORD-001",),
+    allowed_source_ids=("SYN-SOURCE-001",),
+    allowed_fields=("record_id", "title", "content"),
     expires_at=datetime(2030, 1, 1, tzinfo=UTC),
     is_synthetic=True,
 )
@@ -38,6 +49,8 @@ def request(**overrides: object) -> PolicyInput:
         environment="synthetic",
         actor=ACTOR,
         matter=MATTER,
+        source=SOURCE,
+        requested_fields=("title", "content"),
         action="synthetic.record.read",
         resource_id="SYN-RECORD-001",
         purpose_code=PURPOSE,
@@ -73,6 +86,25 @@ def test_fully_scoped_synthetic_request_is_allowed() -> None:
         ({"legal_basis_reference": "SYNTHETIC_OTHER_BASIS"}, "legal_basis_mismatch"),
         ({"action": "synthetic.record.export"}, "action_not_allowed"),
         ({"resource_id": "SYN-RECORD-002"}, "resource_out_of_scope"),
+        ({"source": None}, "source_not_found"),
+        ({"source": replace(SOURCE, is_synthetic=False)}, "source_not_synthetic"),
+        (
+            {"source": replace(SOURCE, classification="protected")},
+            "source_classification_not_synthetic",
+        ),
+        ({"source": replace(SOURCE, status="disabled")}, "source_disabled"),
+        ({"source": replace(SOURCE, source_id="SYN-SOURCE-002")}, "source_out_of_scope"),
+        (
+            {"source": replace(SOURCE, permitted_purposes=("SYNTHETIC_OTHER_PURPOSE",))},
+            "source_purpose_not_permitted",
+        ),
+        ({"requested_fields": ()}, "fields_required"),
+        ({"requested_fields": ("title", "administrative_notes")}, "field_out_of_scope"),
+        (
+            {"source": replace(SOURCE, available_fields=("record_id", "title"))},
+            "field_not_available_from_source",
+        ),
+        ({"requested_fields": ("title", "title")}, "duplicate_requested_fields"),
     ],
 )
 def test_policy_denies_every_missing_or_mismatched_condition(

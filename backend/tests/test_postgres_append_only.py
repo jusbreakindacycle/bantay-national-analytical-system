@@ -29,6 +29,8 @@ def test_postgresql_rejects_mutation_and_deletion_of_decisions_and_audit_events(
                 actor_id="synthetic-analyst-001",
                 matter_id="SYN-MATTER-001",
                 resource_id="SYN-RECORD-001",
+                source_id="SYN-SOURCE-001",
+                requested_fields=("title", "content"),
                 purpose_code=PURPOSE,
                 legal_basis_reference=LEGAL_BASIS,
                 correlation_id="postgres-append-only-test",

@@ -19,6 +19,16 @@ class ActorContext:
 
 
 @dataclass(frozen=True, slots=True)
+class SourceContext:
+    source_id: str
+    classification: str
+    status: str
+    permitted_purposes: tuple[str, ...]
+    available_fields: tuple[str, ...]
+    is_synthetic: bool
+
+
+@dataclass(frozen=True, slots=True)
 class MatterContext:
     matter_id: str
     status: str
@@ -27,6 +37,8 @@ class MatterContext:
     authorized_actor_ids: tuple[str, ...]
     allowed_actions: tuple[str, ...]
     allowed_resource_ids: tuple[str, ...]
+    allowed_source_ids: tuple[str, ...]
+    allowed_fields: tuple[str, ...]
     expires_at: datetime
     is_synthetic: bool
 
@@ -36,6 +48,8 @@ class PolicyInput:
     environment: str
     actor: ActorContext | None
     matter: MatterContext | None
+    source: SourceContext | None
+    requested_fields: tuple[str, ...]
     action: str
     resource_id: str
     purpose_code: str
@@ -100,6 +114,43 @@ def evaluate_policy(request: PolicyInput) -> PolicyResult:
         (
             request.resource_id in request.matter.allowed_resource_ids if request.matter else False,
             "resource_out_of_scope",
+        ),
+        (request.source is not None, "source_not_found"),
+        (request.source.is_synthetic if request.source else False, "source_not_synthetic"),
+        (
+            request.source.classification == "synthetic" if request.source else False,
+            "source_classification_not_synthetic",
+        ),
+        (
+            request.source.status == "enabled" if request.source else False,
+            "source_disabled",
+        ),
+        (
+            request.source.source_id in request.matter.allowed_source_ids
+            if request.source and request.matter
+            else False,
+            "source_out_of_scope",
+        ),
+        (
+            request.purpose_code in request.source.permitted_purposes if request.source else False,
+            "source_purpose_not_permitted",
+        ),
+        (bool(request.requested_fields), "fields_required"),
+        (
+            len(set(request.requested_fields)) == len(request.requested_fields),
+            "duplicate_requested_fields",
+        ),
+        (
+            all(field in request.matter.allowed_fields for field in request.requested_fields)
+            if request.matter
+            else False,
+            "field_out_of_scope",
+        ),
+        (
+            all(field in request.source.available_fields for field in request.requested_fields)
+            if request.source
+            else False,
+            "field_not_available_from_source",
         ),
     )
     for passed, reason_code in checks:

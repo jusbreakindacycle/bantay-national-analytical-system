@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_utc": "2026-12-17T03:05:00Z",
+  "updated_utc": "2026-12-17T03:18:34Z",
   "canonical_main_sha": "924d81b4d2c637152e39b54c9022eb79b964f2708c6a7f4c953d975453d3f24d",
   "mode": "synthetic-only",
   "milestone": "E2 - persistent orchestration installed and demonstrated end-to-end on a synthetic CI task; owner review pending",
@@ -428,6 +428,76 @@
         "exit status is the only pass signal; a command that exits 0 after printing a failure passes"
       ],
       "recorded_utc": "2026-12-17T03:05:00Z"
+    },
+    {
+      "id": "QA-07",
+      "task": "T-04",
+      "subject": "T-04 at f87895939562",
+      "head": "f878959395626025e90e80505c7fee332f629f4612f47150c5351bb29bf073e3",
+      "verify": [
+        "python3 -m pytest -q scripts/test_engineering_orchestrator.py"
+      ],
+      "dirty_tree": false,
+      "reviewer_context": "same-environment",
+      "independence_claimed": false,
+      "result": "PASS",
+      "findings": [],
+      "reviewer": "orchestrator mechanical QA (reproduces verify commands from HEAD; no language-model judgment)",
+      "limitations": [
+        "does not assess design, semantics or security beyond the verify commands",
+        "exit status is the only pass signal; a command that exits 0 after printing a failure passes"
+      ],
+      "recorded_utc": "2026-12-17T03:18:29Z"
+    },
+    {
+      "id": "QA-08",
+      "task": "T-05",
+      "subject": "T-05 at f87895939562",
+      "head": "f878959395626025e90e80505c7fee332f629f4612f47150c5351bb29bf073e3",
+      "verify": [
+        "python3 -m pytest -q scripts/test_engineering_orchestrator.py -k qa"
+      ],
+      "dirty_tree": true,
+      "reviewer_context": "same-environment",
+      "independence_claimed": false,
+      "result": "PASS",
+      "findings": [
+        {
+          "blocking": false,
+          "text": "working tree had uncommitted changes; QA examined the committed HEAD only"
+        }
+      ],
+      "reviewer": "orchestrator mechanical QA (reproduces verify commands from HEAD; no language-model judgment)",
+      "limitations": [
+        "does not assess design, semantics or security beyond the verify commands",
+        "exit status is the only pass signal; a command that exits 0 after printing a failure passes"
+      ],
+      "recorded_utc": "2026-12-17T03:18:32Z"
+    },
+    {
+      "id": "QA-09",
+      "task": "T-06",
+      "subject": "T-06 at f87895939562",
+      "head": "f878959395626025e90e80505c7fee332f629f4612f47150c5351bb29bf073e3",
+      "verify": [
+        "python3 -m pytest -q scripts/test_engineering_orchestrator.py -k human"
+      ],
+      "dirty_tree": true,
+      "reviewer_context": "same-environment",
+      "independence_claimed": false,
+      "result": "PASS",
+      "findings": [
+        {
+          "blocking": false,
+          "text": "working tree had uncommitted changes; QA examined the committed HEAD only"
+        }
+      ],
+      "reviewer": "orchestrator mechanical QA (reproduces verify commands from HEAD; no language-model judgment)",
+      "limitations": [
+        "does not assess design, semantics or security beyond the verify commands",
+        "exit status is the only pass signal; a command that exits 0 after printing a failure passes"
+      ],
+      "recorded_utc": "2026-12-17T03:18:34Z"
     }
   ],
   "authorization_record": [

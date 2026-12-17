@@ -66,6 +66,7 @@ def make_repo(tasks, commit=False, files=None, **extra):
         (tmp / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp / name).write_text(text)
     if commit:
+        (tmp / ".gitignore").write_text("engineering/runtime/\n__pycache__/\n*.pyc\n")
         subprocess.run(["git", "init", "-q"], cwd=tmp, check=True)
         commit_all(tmp, "init")
     return tmp
@@ -440,11 +441,12 @@ class HumanQaTests(unittest.TestCase):
         repo = self._done_repo()
         code, out = run(repo, "prepare-human-qa", "A")
         self.assertEqual(code, orch.EXIT_REFUSED)
-        self.assertIn("no agentic QA record", out)
+        self.assertIn("no committed agentic QA record", out)
 
     def test_package_written_with_pass_qa_and_not_claimed_as_approval(self):
         repo = self._done_repo()
         run(repo, "run-agentic-qa", "A")
+        commit_all(repo, "record QA")
         code, _ = run(repo, "prepare-human-qa", "A")
         self.assertEqual(code, 0)
         text = (repo / "engineering" / "runtime" / "human-qa" / "A.md").read_text()
@@ -454,6 +456,7 @@ class HumanQaTests(unittest.TestCase):
     def test_stale_pass_refused_after_verify_changes(self):  # finding I5 (verify list)
         repo = self._done_repo()
         run(repo, "run-agentic-qa", "A")
+        commit_all(repo, "record QA")
         data = load(repo)
         data["tasks"][0]["verify"] = [FAIL_CMD]
         write_checkpoint(repo, data)
@@ -480,6 +483,7 @@ class HumanQaTests(unittest.TestCase):
     def test_latest_fail_refuses_even_if_older_pass_exists(self):
         repo = self._done_repo()
         run(repo, "run-agentic-qa", "A")
+        commit_all(repo, "record QA")
         data = load(repo)
         data["tasks"][0]["verify"] = [FAIL_CMD]
         write_checkpoint(repo, data)
@@ -531,6 +535,165 @@ class StatusAndNextTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             with contextlib.redirect_stderr(io.StringIO()):
                 orch.build_parser().parse_args(["bogus"])
+
+
+class Round2RegressionTests(unittest.TestCase):
+    """One test per finding from the second adversarial review (findings 1-13)."""
+
+    def _qa_committed_repo(self, tid="A", **kw):
+        repo = make_repo([task(tid, status="done", **kw)], commit=True,
+                         completed=[{"id": tid, "summary": "t", "evidence": "e", "logs": "l"}])
+        run(repo, "run-agentic-qa", tid)
+        commit_all(repo, "record QA")
+        return repo
+
+    # finding 1: stale PASS accepted when code changed only in the working tree
+    def test_uncommitted_code_change_refuses_human_qa(self):
+        repo = self._qa_committed_repo()
+        (repo / "app.py").write_text("print('new, not committed')\n")
+        code, out = run(repo, "prepare-human-qa", "A")
+        self.assertEqual(code, orch.EXIT_REFUSED)
+        self.assertIn("uncommitted code changes", out)
+
+    # finding 2: verify strings that mask a failing status
+    def test_masking_verify_commands_rejected_at_validation(self):
+        for cmd in ["false; true", "false || true", "(echo ok)", "echo a\nfalse", "false ; echo x"]:
+            with self.subTest(cmd=cmd):
+                self.assertTrue(orch.validate_tasks([task("A", verify=[cmd])]), cmd)
+
+    def test_quoted_semicolon_is_not_a_masking_operator(self):
+        self.assertEqual(orch.validate_tasks([task("A", verify=[PASS_CMD])]), [])
+
+    def test_pipes_and_conjunction_still_allowed(self):
+        for cmd in ["false | cat", "false && true", "grep x f 2>&1 | tail -1"]:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(orch.validate_tasks([task("A", verify=[cmd])]), [], cmd)
+
+    # finding 3: a control object without a known state fails open
+    def test_control_object_without_state_fails_safe(self):
+        for body in ['{}', '{"state": null}', '{"stat": "paused"}', '{"state": "PAUSED"}']:
+            with self.subTest(body=body):
+                repo = make_repo([task("A")])
+                (repo / "engineering" / "runtime").mkdir(parents=True)
+                (repo / "engineering" / "runtime" / "control.json").write_text(body)
+                self.assertEqual(run(repo, "continue")[0], orch.EXIT_REFUSED)
+                self.assertEqual(status_of(repo, "A"), "ready")
+
+    # finding 4: an uncommitted or rewritten QA record must not pass the gate
+    def test_uncommitted_qa_record_does_not_pass_gate(self):
+        repo = make_repo([task("A", status="done")], commit=True,
+                         completed=[{"id": "A", "summary": "t", "evidence": "e", "logs": "l"}])
+        run(repo, "run-agentic-qa", "A")  # record exists only in the working tree
+        code, out = run(repo, "prepare-human-qa", "A")
+        self.assertEqual(code, orch.EXIT_REFUSED)
+        self.assertIn("no committed agentic QA record", out)
+
+    def test_working_tree_rewrite_of_committed_record_does_not_change_gate(self):
+        repo = self._qa_committed_repo()
+        data = load(repo)
+        data["agentic_qa"][-1]["result"] = "FAIL"  # local edit; the committed PASS is what counts
+        write_checkpoint(repo, data)
+        self.assertEqual(run(repo, "prepare-human-qa", "A")[0], 0)
+
+    # finding 6: verify list changed while the task ran
+    def test_verify_changed_during_run_is_not_recorded_as_done(self):
+        repo = make_repo([task("A")])
+        new_cmd = f"{PY} -c 'print(1)'"
+        mutator = repo / "mutate.py"
+        mutator.write_text(
+            "import json, pathlib\n"
+            "p = pathlib.Path('engineering/checkpoint.json')\n"
+            "d = json.loads(p.read_text())\n"
+            f"d['tasks'][0]['verify'] = {json.dumps([new_cmd])}\n"
+            "p.write_text(json.dumps(d, indent=2))\n")
+        data = load(repo)
+        data["tasks"][0]["verify"] = [f"{PY} mutate.py"]
+        write_checkpoint(repo, data)
+        run(repo, "continue")
+        journal = (repo / "engineering" / "runtime" / "journal.jsonl").read_text()
+        self.assertIn("conflict_ignored", journal)  # the first result was not recorded against new work
+        evidence = " ".join(c["evidence"] for c in load(repo)["completed"])
+        self.assertNotIn("mutate.py", evidence)  # the old command never counts as the result of the new one
+
+    # finding 7: unhashable ids/status crash with a traceback
+    def test_unhashable_task_fields_exit_2_without_traceback(self):
+        for bad in [{"id": ["A"]}, {"status": ["ready"]}, {"completion": {"x": 1}}]:
+            with self.subTest(bad=bad):
+                repo = make_repo([task("A", **bad)])
+                code, out = run(repo, "status")
+                self.assertEqual(code, orch.EXIT_BAD_CHECKPOINT)
+                self.assertIn("Checkpoint errors", out)  # a named validation error, not a generic crash
+                self.assertRegex(out, r"must (match|be one of)")
+
+    # finding 8: completion "none" crashed the runner
+    def test_completion_none_is_never_auto_run(self):
+        repo = make_repo([task("A", completion="none", verify=[])])
+        self.assertEqual(run(repo, "continue")[0], orch.EXIT_OK)
+        self.assertEqual(status_of(repo, "A"), "ready")
+
+    # finding 9: a runtime file forced into a commit must count as a code change
+    def test_forced_runtime_commit_counts_as_code_change(self):
+        repo = self._qa_committed_repo()
+        (repo / "engineering" / "runtime").mkdir(parents=True, exist_ok=True)
+        (repo / "engineering" / "runtime" / "sneaky.py").write_text("print('x')\n")
+        subprocess.run(["git", "add", "-f", "engineering/runtime/sneaky.py"], cwd=repo, check=True)
+        commit_all(repo, "force-add runtime file")
+        self.assertEqual(run(repo, "prepare-human-qa", "A")[0], orch.EXIT_REFUSED)
+
+    # finding 10: a trailing newline must not pass the id pattern
+    def test_trailing_newline_task_id_rejected(self):
+        self.assertTrue(orch.validate_tasks([task("A\n")]))
+        repo = make_repo([task("A")], commit=True)
+        code, out = run(repo, "run-agentic-qa", "A\n")
+        self.assertEqual(code, orch.EXIT_INVALID_REQUEST)
+        self.assertIn("Invalid task id", out)  # refused by the id check, not by "unknown task"
+
+    # finding 11: exit codes
+    def test_bad_option_is_invalid_request_exit_4(self):
+        repo = make_repo([task("A")], commit=True)
+        with contextlib.redirect_stderr(io.StringIO()):
+            code, _ = run(repo, "run-agentic-qa", "A", "--reviewer-context", "bogus")
+        self.assertEqual(code, orch.EXIT_INVALID_REQUEST)
+
+    def test_invalid_committed_checkpoint_is_exit_2_with_no_record(self):
+        repo = make_repo([task("A")], commit=True)
+        bad = checkpoint([task("A")])
+        del bad["tasks"]
+        write_checkpoint(repo, bad)
+        commit_all(repo, "break the checkpoint")
+        self.assertEqual(run(repo, "run-agentic-qa", "A")[0], orch.EXIT_BAD_CHECKPOINT)
+        self.assertEqual(load(repo).get("agentic_qa", []), [])
+
+    # finding 12: resume must not clear a pause while another run is active
+    def test_resume_refused_while_run_active_and_control_untouched(self):
+        repo = make_repo([task("A")])
+        run(repo, "stop")
+        holder = self._hold_lock(repo)
+        try:
+            code, _ = run(repo, "resume")
+            self.assertEqual(code, orch.EXIT_REFUSED)
+            self.assertEqual(orch.read_control(repo), "stopped")
+        finally:
+            holder.kill()
+            holder.wait()
+
+    # finding 13: saving must keep the checkpoint's file mode
+    def test_checkpoint_file_mode_is_preserved(self):
+        repo = make_repo([task("A")], commit=True)
+        cp = repo / "engineering" / "checkpoint.json"
+        os.chmod(cp, 0o664)
+        run(repo, "continue")
+        self.assertEqual(cp.stat().st_mode & 0o777, 0o664)
+
+    def _hold_lock(self, repo):
+        (repo / "engineering" / "runtime").mkdir(parents=True, exist_ok=True)
+        child = subprocess.Popen([sys.executable, "-c", (
+            "import fcntl,sys,time\n"
+            f"f=open({str(repo / 'engineering' / 'runtime' / 'run.lock')!r},'a+')\n"
+            "fcntl.flock(f, fcntl.LOCK_EX)\nprint('locked', flush=True)\ntime.sleep(60)\n")],
+            stdout=subprocess.PIPE, text=True)
+        self.assertEqual(child.stdout.readline().strip(), "locked")
+        return child
 
 
 def git_status(repo):

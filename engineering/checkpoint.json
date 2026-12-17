@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
-  "updated_utc": "2026-12-16T09:30:00Z",
+  "updated_utc": "2026-12-17T03:18:34Z",
   "canonical_main_sha": "924d81b4d2c637152e39b54c9022eb79b964f2708c6a7f4c953d975453d3f24d",
   "mode": "synthetic-only",
   "milestone": "E2 - persistent orchestration installed and demonstrated end-to-end on a synthetic CI task; owner review pending",
-  "active_task": null,
-  "next_eligible_task": "T-10 owner decision D-01: name an independent human reviewer (blocks every 'reviewed' status)",
+  "active_task": "T-04",
+  "next_eligible_task": "T-04 persistent orchestrator runner (in progress on this branch)",
   "completed": [
     {
       "id": "T-01",
@@ -51,6 +51,24 @@
       "id": "T-09",
       "summary": "Codex 0.178.0 installed in scratch; features and exec flags inspected; static binary strings checked for AGENTS.md and .agents/skills and .codex/agents; runtime not tested (no login)",
       "evidence": "engineering/checkpoint.json#blocked T-14"
+    },
+    {
+      "id": "T-04",
+      "summary": "Persistent orchestrator runner: continue, resume, pause, stop, status, next",
+      "evidence": "python3 -m pytest -q scripts/test_engineering_orchestrator.py -> exit 0",
+      "logs": "engineering/runtime/logs/T-04-2026-12-17T025635Z"
+    },
+    {
+      "id": "T-05",
+      "summary": "Mechanical agentic QA: reproduce verify commands from a clean extract and record the result",
+      "evidence": "python3 -m pytest -q scripts/test_engineering_orchestrator.py -k qa -> exit 0",
+      "logs": "engineering/runtime/logs/T-05-2026-12-17T025636Z"
+    },
+    {
+      "id": "T-06",
+      "summary": "Human QA package generator (refuses without a PASS agentic QA record)",
+      "evidence": "python3 -m pytest -q scripts/test_engineering_orchestrator.py -k human -> exit 0",
+      "logs": "engineering/runtime/logs/T-06-2026-12-17T025637Z"
     }
   ],
   "blocked": [
@@ -176,6 +194,11 @@
       "id": "AUTH-SCHEDULER",
       "question": "Authorize a scheduled or persistent runner (needs an environment and may use resources)?",
       "status": "open"
+    },
+    {
+      "id": "AUTH-REPO-SECURITY",
+      "question": "Authorize repository security settings changes (Dependabot alerts and config, branch protection, CODEOWNERS) needed for dependency monitoring?",
+      "status": "open"
     }
   ],
   "branches_and_prs": [
@@ -247,6 +270,14 @@
       "sha": "12ceded7feb85030d1430cbb2dc638819d9ffd0a2ebedf1325f8ba048f7ffce9",
       "role": "CI step for status tests (demo, stacked on #12; draft)",
       "authorization": "autonomous engineering authority (owner attachment 69a83abb, section 7: CI test automation, draft PRs)"
+    },
+    {
+      "pr": 14,
+      "branch": "feat/engineering-orchestrator-runner",
+      "base": "docs/skill-orchestration-qa-section-15",
+      "state": "draft",
+      "merge": "not authorized",
+      "note": "persistent orchestrator runner; stacked on PR #12; do not merge"
     }
   ],
   "test_results": [
@@ -335,6 +366,146 @@
         "process error recorded"
       ],
       "reviewer": "orchestrator self-audit"
+    },
+    {
+      "id": "QA-04",
+      "task": "T-04",
+      "subject": "T-04 at c74bbd8cd684",
+      "head": "c74bbd8cd6847868560b1f8e8a7c144330a0aaee7cd4c098fccafc6cd1fce3cf",
+      "verify": [
+        "python3 -m pytest -q scripts/test_engineering_orchestrator.py"
+      ],
+      "dirty_tree": false,
+      "reviewer_context": "same-environment",
+      "independence_claimed": false,
+      "result": "PASS",
+      "findings": [],
+      "reviewer": "orchestrator mechanical QA (reproduces verify commands from HEAD; no language-model judgment)",
+      "limitations": [
+        "does not assess design, semantics or security beyond the verify commands",
+        "exit status is the only pass signal; a command that exits 0 after printing a failure passes"
+      ],
+      "recorded_utc": "2026-12-17T03:04:56Z"
+    },
+    {
+      "id": "QA-05",
+      "task": "T-05",
+      "subject": "T-05 at c74bbd8cd684",
+      "head": "c74bbd8cd6847868560b1f8e8a7c144330a0aaee7cd4c098fccafc6cd1fce3cf",
+      "verify": [
+        "python3 -m pytest -q scripts/test_engineering_orchestrator.py -k qa"
+      ],
+      "dirty_tree": true,
+      "reviewer_context": "same-environment",
+      "independence_claimed": false,
+      "result": "PASS",
+      "findings": [
+        {
+          "blocking": false,
+          "text": "working tree had uncommitted changes; QA examined the committed HEAD only"
+        }
+      ],
+      "reviewer": "orchestrator mechanical QA (reproduces verify commands from HEAD; no language-model judgment)",
+      "limitations": [
+        "does not assess design, semantics or security beyond the verify commands",
+        "exit status is the only pass signal; a command that exits 0 after printing a failure passes"
+      ],
+      "recorded_utc": "2026-12-17T03:04:59Z"
+    },
+    {
+      "id": "QA-06",
+      "task": "T-06",
+      "subject": "T-06 at c74bbd8cd684",
+      "head": "c74bbd8cd6847868560b1f8e8a7c144330a0aaee7cd4c098fccafc6cd1fce3cf",
+      "verify": [
+        "python3 -m pytest -q scripts/test_engineering_orchestrator.py -k human"
+      ],
+      "dirty_tree": true,
+      "reviewer_context": "same-environment",
+      "independence_claimed": false,
+      "result": "PASS",
+      "findings": [
+        {
+          "blocking": false,
+          "text": "working tree had uncommitted changes; QA examined the committed HEAD only"
+        }
+      ],
+      "reviewer": "orchestrator mechanical QA (reproduces verify commands from HEAD; no language-model judgment)",
+      "limitations": [
+        "does not assess design, semantics or security beyond the verify commands",
+        "exit status is the only pass signal; a command that exits 0 after printing a failure passes"
+      ],
+      "recorded_utc": "2026-12-17T03:05:00Z"
+    },
+    {
+      "id": "QA-07",
+      "task": "T-04",
+      "subject": "T-04 at f87895939562",
+      "head": "f878959395626025e90e80505c7fee332f629f4612f47150c5351bb29bf073e3",
+      "verify": [
+        "python3 -m pytest -q scripts/test_engineering_orchestrator.py"
+      ],
+      "dirty_tree": false,
+      "reviewer_context": "same-environment",
+      "independence_claimed": false,
+      "result": "PASS",
+      "findings": [],
+      "reviewer": "orchestrator mechanical QA (reproduces verify commands from HEAD; no language-model judgment)",
+      "limitations": [
+        "does not assess design, semantics or security beyond the verify commands",
+        "exit status is the only pass signal; a command that exits 0 after printing a failure passes"
+      ],
+      "recorded_utc": "2026-12-17T03:18:29Z"
+    },
+    {
+      "id": "QA-08",
+      "task": "T-05",
+      "subject": "T-05 at f87895939562",
+      "head": "f878959395626025e90e80505c7fee332f629f4612f47150c5351bb29bf073e3",
+      "verify": [
+        "python3 -m pytest -q scripts/test_engineering_orchestrator.py -k qa"
+      ],
+      "dirty_tree": true,
+      "reviewer_context": "same-environment",
+      "independence_claimed": false,
+      "result": "PASS",
+      "findings": [
+        {
+          "blocking": false,
+          "text": "working tree had uncommitted changes; QA examined the committed HEAD only"
+        }
+      ],
+      "reviewer": "orchestrator mechanical QA (reproduces verify commands from HEAD; no language-model judgment)",
+      "limitations": [
+        "does not assess design, semantics or security beyond the verify commands",
+        "exit status is the only pass signal; a command that exits 0 after printing a failure passes"
+      ],
+      "recorded_utc": "2026-12-17T03:18:32Z"
+    },
+    {
+      "id": "QA-09",
+      "task": "T-06",
+      "subject": "T-06 at f87895939562",
+      "head": "f878959395626025e90e80505c7fee332f629f4612f47150c5351bb29bf073e3",
+      "verify": [
+        "python3 -m pytest -q scripts/test_engineering_orchestrator.py -k human"
+      ],
+      "dirty_tree": true,
+      "reviewer_context": "same-environment",
+      "independence_claimed": false,
+      "result": "PASS",
+      "findings": [
+        {
+          "blocking": false,
+          "text": "working tree had uncommitted changes; QA examined the committed HEAD only"
+        }
+      ],
+      "reviewer": "orchestrator mechanical QA (reproduces verify commands from HEAD; no language-model judgment)",
+      "limitations": [
+        "does not assess design, semantics or security beyond the verify commands",
+        "exit status is the only pass signal; a command that exits 0 after printing a failure passes"
+      ],
+      "recorded_utc": "2026-12-17T03:18:34Z"
     }
   ],
   "authorization_record": [
@@ -362,5 +533,229 @@
       "action": "Unverified: setup-python@v6 tag resolution (CI success on 12ceded shows it resolves on the runner)",
       "source": "CI run 49757340913"
     }
-  ]
+  ],
+  "tasks": [
+    {
+      "id": "T-01",
+      "title": "Reconcile actual state against canonical files and PRs",
+      "requirement": "attachment 1d43bf09 section 1",
+      "requires": [],
+      "status": "done",
+      "authority": "executable",
+      "completion": "none",
+      "verify": [],
+      "limitations": [],
+      "manual_steps": []
+    },
+    {
+      "id": "T-02",
+      "title": "Checkpoint schema validation and live drift detection (read-only)",
+      "requirement": "AGENTS 17 continuity; SKILL 15.1",
+      "requires": [
+        "T-01"
+      ],
+      "status": "done",
+      "authority": "executable",
+      "completion": "verify",
+      "verify": [
+        "python3 -m pytest -q scripts/test_engineering_status.py"
+      ],
+      "limitations": [
+        "does not enforce task dependency fields"
+      ],
+      "manual_steps": [
+        "Run python3 scripts/engineering_status.py --offline; expect exit 0 and the milestone line."
+      ]
+    },
+    {
+      "id": "T-03",
+      "title": "Documentation validation against canonical v1.3 files (CI)",
+      "requirement": "SKILL 15.10; PR #12 validation gap",
+      "requires": [
+        "T-01"
+      ],
+      "status": "done",
+      "authority": "executable",
+      "completion": "verify",
+      "verify": [
+        "python3 .github/scripts/validate_docs.py --root . --config .github/doc-validation.json",
+        "python3 -m pytest -q .github/scripts/test_validate_docs.py"
+      ],
+      "limitations": [
+        "validates headings and phrases, not meaning"
+      ],
+      "manual_steps": [
+        "Open PR #12 Checks; expect BANTAY Documentation Validation green."
+      ]
+    },
+    {
+      "id": "T-04",
+      "title": "Persistent orchestrator runner: continue, resume, pause, stop, status, next",
+      "requirement": "attachment 1d43bf09 sections 2 and 3",
+      "requires": [
+        "T-02"
+      ],
+      "status": "done",
+      "authority": "executable",
+      "completion": "verify",
+      "verify": [
+        "python3 -m pytest -q scripts/test_engineering_orchestrator.py"
+      ],
+      "limitations": [
+        "does not write product code",
+        "does not call a language model",
+        "scheduled execution not available (see T-09)"
+      ],
+      "manual_steps": [
+        "Run python3 scripts/engineering_orchestrator.py status; expect a read-only report with no file changes."
+      ]
+    },
+    {
+      "id": "T-05",
+      "title": "Mechanical agentic QA: reproduce verify commands from a clean extract and record the result",
+      "requirement": "attachment 1d43bf09 section 4",
+      "requires": [
+        "T-04"
+      ],
+      "status": "done",
+      "authority": "executable",
+      "completion": "verify",
+      "verify": [
+        "python3 -m pytest -q scripts/test_engineering_orchestrator.py -k qa"
+      ],
+      "limitations": [
+        "mechanical only; does not judge design or semantics",
+        "reviewer_context defaults to same-environment"
+      ],
+      "manual_steps": []
+    },
+    {
+      "id": "T-06",
+      "title": "Human QA package generator (refuses without a PASS agentic QA record)",
+      "requirement": "attachment 1d43bf09 section 5",
+      "requires": [
+        "T-05"
+      ],
+      "status": "done",
+      "authority": "executable",
+      "completion": "verify",
+      "verify": [
+        "python3 -m pytest -q scripts/test_engineering_orchestrator.py -k human"
+      ],
+      "limitations": [
+        "package is generated from records, not from a human review"
+      ],
+      "manual_steps": []
+    },
+    {
+      "id": "T-07",
+      "title": "Codex runtime verification (skill and role loading, exec loop)",
+      "requirement": "attachment 69a83abb section 2",
+      "requires": [],
+      "status": "blocked",
+      "authority": "blocked",
+      "completion": "agent",
+      "verify": [],
+      "blocker_ref": "AUTH-CODEX-LOGIN",
+      "limitations": [
+        "Codex is not logged in; no paid API use authorized"
+      ],
+      "manual_steps": []
+    },
+    {
+      "id": "T-08",
+      "title": "Scheduled and background execution",
+      "requirement": "attachment 1d43bf09 section 3",
+      "requires": [
+        "T-04"
+      ],
+      "status": "blocked",
+      "authority": "blocked",
+      "completion": "agent",
+      "verify": [],
+      "blocker_ref": "AUTH-SCHEDULER",
+      "limitations": [
+        "no scheduling tool in this session; scheduled tasks are not included in the current plan"
+      ],
+      "manual_steps": []
+    },
+    {
+      "id": "T-09",
+      "title": "Dependency and vulnerability monitoring (Dependabot or scheduled audit)",
+      "requirement": "attachment 1d43bf09 section 6",
+      "requires": [],
+      "status": "blocked",
+      "authority": "needs-authorization",
+      "completion": "agent",
+      "verify": [],
+      "blocker_ref": "AUTH-REPO-SECURITY",
+      "limitations": [
+        "Dependabot alerts disabled and dependabot.yml absent on main (verified earlier)",
+        "backend has no lockfile"
+      ],
+      "manual_steps": []
+    },
+    {
+      "id": "T-10",
+      "title": "Backup and recovery validation",
+      "requirement": "attachment 1d43bf09 section 6; spec C09",
+      "requires": [],
+      "status": "blocked",
+      "authority": "blocked",
+      "completion": "agent",
+      "verify": [],
+      "blocker_ref": "D-08",
+      "limitations": [
+        "no backups exist; hosting target not chosen"
+      ],
+      "manual_steps": []
+    },
+    {
+      "id": "T-11",
+      "title": "Credential remediation on four live branches",
+      "requirement": "standing credential instructions",
+      "requires": [],
+      "status": "blocked",
+      "authority": "needs-authorization",
+      "completion": "agent",
+      "verify": [],
+      "blocker_ref": "D-02",
+      "limitations": [
+        "literal present on live branches; reuse outside repo unknown"
+      ],
+      "manual_steps": []
+    },
+    {
+      "id": "T-12",
+      "title": "Authentication for synthetic actors (identity provider model)",
+      "requirement": "AGENTS 9.2; spec IIRI-C01",
+      "requires": [],
+      "status": "blocked",
+      "authority": "blocked",
+      "completion": "agent",
+      "verify": [],
+      "blocker_ref": "D-03",
+      "limitations": [
+        "header identity only on EI-02"
+      ],
+      "manual_steps": []
+    },
+    {
+      "id": "T-13",
+      "title": "Requirement-to-code traceability check (architecture consistency)",
+      "requirement": "attachment 1d43bf09 section 6",
+      "requires": [
+        "T-01"
+      ],
+      "status": "awaiting_agent",
+      "authority": "executable",
+      "completion": "agent",
+      "verify": [],
+      "limitations": [
+        "needs an agent; no product code on main yet"
+      ],
+      "manual_steps": []
+    }
+  ],
+  "defects": []
 }

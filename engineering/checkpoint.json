@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_utc": "2026-12-16T09:30:00Z",
+  "updated_utc": "2026-12-17T02:56:37Z",
   "canonical_main_sha": "924d81b4d2c637152e39b54c9022eb79b964f2708c6a7f4c953d975453d3f24d",
   "mode": "synthetic-only",
   "milestone": "E2 - persistent orchestration installed and demonstrated end-to-end on a synthetic CI task; owner review pending",
@@ -51,6 +51,24 @@
       "id": "T-09",
       "summary": "Codex 0.178.0 installed in scratch; features and exec flags inspected; static binary strings checked for AGENTS.md and .agents/skills and .codex/agents; runtime not tested (no login)",
       "evidence": "engineering/checkpoint.json#blocked T-14"
+    },
+    {
+      "id": "T-04",
+      "summary": "Persistent orchestrator runner: continue, resume, pause, stop, status, next",
+      "evidence": "python3 -m pytest -q scripts/test_engineering_orchestrator.py -> exit 0",
+      "logs": "engineering/runtime/logs/T-04-2026-12-17T025635Z"
+    },
+    {
+      "id": "T-05",
+      "summary": "Mechanical agentic QA: reproduce verify commands from a clean extract and record the result",
+      "evidence": "python3 -m pytest -q scripts/test_engineering_orchestrator.py -k qa -> exit 0",
+      "logs": "engineering/runtime/logs/T-05-2026-12-17T025636Z"
+    },
+    {
+      "id": "T-06",
+      "summary": "Human QA package generator (refuses without a PASS agentic QA record)",
+      "evidence": "python3 -m pytest -q scripts/test_engineering_orchestrator.py -k human -> exit 0",
+      "logs": "engineering/runtime/logs/T-06-2026-12-17T025637Z"
     }
   ],
   "blocked": [
@@ -429,7 +447,7 @@
       "requires": [
         "T-02"
       ],
-      "status": "ready",
+      "status": "done",
       "authority": "executable",
       "completion": "verify",
       "verify": [
@@ -451,7 +469,7 @@
       "requires": [
         "T-04"
       ],
-      "status": "ready",
+      "status": "done",
       "authority": "executable",
       "completion": "verify",
       "verify": [
@@ -470,7 +488,7 @@
       "requires": [
         "T-05"
       ],
-      "status": "ready",
+      "status": "done",
       "authority": "executable",
       "completion": "verify",
       "verify": [
@@ -581,7 +599,7 @@
       "requires": [
         "T-01"
       ],
-      "status": "ready",
+      "status": "awaiting_agent",
       "authority": "executable",
       "completion": "agent",
       "verify": [],

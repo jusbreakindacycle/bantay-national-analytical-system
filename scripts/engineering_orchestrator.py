@@ -353,9 +353,10 @@ def cmd_continue(repo: Path, args: argparse.Namespace) -> int:
                 task["status"] = "done"
                 evidence = "; ".join(f"{r['command']} -> exit {r['exit']}" for r in results)
                 data.setdefault("completed", []).append(
-                    {"id": task["id"], "summary": task["title"], "evidence": evidence, "logs": str(log_dir)})
+                    {"id": task["id"], "summary": task["title"], "evidence": evidence,
+                     "logs": str(log_dir.relative_to(repo))})
                 save_checkpoint(repo, data)
-                journal(repo, {"event": "task_done", "task": task["id"], "logs": str(log_dir)})
+                journal(repo, {"event": "task_done", "task": task["id"], "logs": str(log_dir.relative_to(repo))})
                 print(f"{task['id']}: done. Logs: {log_dir}")
             else:
                 failed = results[-1]

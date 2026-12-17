@@ -270,6 +270,14 @@
       "sha": "12ceded7feb85030d1430cbb2dc638819d9ffd0a2ebedf1325f8ba048f7ffce9",
       "role": "CI step for status tests (demo, stacked on #12; draft)",
       "authorization": "autonomous engineering authority (owner attachment 69a83abb, section 7: CI test automation, draft PRs)"
+    },
+    {
+      "pr": 14,
+      "branch": "feat/engineering-orchestrator-runner",
+      "base": "docs/skill-orchestration-qa-section-15",
+      "state": "draft",
+      "merge": "not authorized",
+      "note": "persistent orchestrator runner; stacked on PR #12; do not merge"
     }
   ],
   "test_results": [

@@ -5,20 +5,30 @@ What it does
 - Reads engineering/checkpoint.json (the task list, dependencies, status).
 - Selects the next eligible task: status "ready", authority "executable", and
   every task in "requires" is "done". Tasks are considered in list order.
-- Runs a task's "verify" commands (completion "verify") and records the result.
-  A passing run marks the task done; a failing run marks it failed and records
-  a defect with the log path. The run then continues with independent tasks.
+- Runs a task's "verify" commands (completion "verify"). Each command runs under
+  bash with pipefail; the exit status of the command is the only pass signal.
+  A passing run marks the task done; a failing run marks it failed and records a
+  defect with the log path. The run then continues with independent tasks.
 - For completion "agent" tasks it writes a task specification for a delegated
   agent and marks the task "awaiting_agent". It does not do the work itself.
+- Mechanical agentic QA (run-agentic-qa): reads the verify commands from the
+  COMMITTED checkpoint (HEAD), extracts HEAD into a temporary directory outside
+  the repository, runs them there, and records PASS or FAIL with a typed list of
+  blocking findings. It is not an independent review.
+- Human QA package (prepare-human-qa): refused unless the latest QA record for
+  the task is PASS, names the same verify commands as the current checkpoint, and
+  the code has not changed since the QA ran.
 - Records every action in engineering/runtime/journal.jsonl (append-only).
-- Supports pause and stop (a control file checked before each task), and
-  recovers from an interrupted run (a stale lock file whose process is gone).
+- Takes an exclusive file lock (fcntl.flock) for every mutating run. The lock is
+  released by the operating system when a process dies, so no stale-lock guessing.
 
 What it does NOT do
 - It does not write product code, call a language model, or delegate to Codex.
 - It does not schedule itself. Run it by hand or from a future scheduler.
-- Verify commands come from the checkpoint and run as shell commands in the
-  repository. Treat checkpoint edits as code changes (review them in a PR).
+- Verify commands come from the checkpoint and run as shell commands. Treat
+  checkpoint edits as code changes (review them in a pull request).
+- It needs POSIX file locking (Linux or macOS). On other systems it refuses to
+  run mutating commands; read-only commands still work.
 
 Commands
   status                              read-only snapshot
@@ -27,17 +37,21 @@ Commands
   resume                              clear pause/stop, then continue
   pause | stop                        stop new tasks from starting
   run-agentic-qa TASK [--reviewer-context same-environment|separate-context]
-                                      reproduce verify commands from a clean copy of HEAD; record PASS/FAIL
-  prepare-human-qa TASK               write the human QA package; refused without a PASS QA record
+  prepare-human-qa TASK               write the human QA package; refused without a current PASS QA record
 
-Exit codes: 0 ok; 1 a verify/QA check failed or a request was invalid; 2 checkpoint unreadable;
-3 refused because of pause/stop or another active run.
+Exit codes
+  0 ok
+  1 a verify or QA check failed
+  2 checkpoint unreadable or invalid
+  3 refused: paused or stopped, another run active, or a gate not met
+  4 invalid request (unknown task, bad task id)
 """
 from __future__ import annotations
 
 import argparse
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -46,19 +60,31 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
+sys.dont_write_bytecode = True  # read-only commands must not create __pycache__ (finding M6)
 sys.path.insert(0, str(Path(__file__).parent))
 import engineering_status as status_mod  # noqa: E402
+
+try:
+    import fcntl  # POSIX only
+except ImportError:  # pragma: no cover - non-POSIX systems
+    fcntl = None
 
 TASK_STATUSES = {"done", "ready", "awaiting_agent", "failed", "blocked"}
 TASK_AUTHORITY = {"executable", "needs-authorization", "blocked"}
 TASK_COMPLETION = {"verify", "agent", "none"}
+TASK_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+TRIVIAL_COMMANDS = {"echo", "printf", "true", ":", "exit", "return"}
 MAX_TASKS_PER_RUN = 10
 VERIFY_TIMEOUT_SECONDS = 900
-EXIT_OK, EXIT_FAIL, EXIT_BAD_CHECKPOINT, EXIT_REFUSED = 0, 1, 2, 3
+EXIT_OK, EXIT_FAIL, EXIT_BAD_CHECKPOINT, EXIT_REFUSED, EXIT_INVALID_REQUEST = 0, 1, 2, 3, 4
 
 
 class Refused(Exception):
-    """A request that must not run now (paused, stopped, or another run is active)."""
+    """A request that must not run now (paused, stopped, another run active, or a gate not met)."""
+
+
+class InvalidRequest(Exception):
+    """A request that names something that does not exist or is malformed."""
 
 
 def utc_now() -> str:
@@ -71,8 +97,24 @@ def checkpoint_path(repo: Path) -> Path:
     return repo / "engineering" / "checkpoint.json"
 
 
+def parse_checkpoint_text(text: str) -> dict:
+    data = json.loads(text)
+    if not isinstance(data, dict):
+        raise ValueError("checkpoint must be a JSON object")
+    return data
+
+
 def load_checkpoint(repo: Path) -> dict:
-    return json.loads(checkpoint_path(repo).read_text(encoding="utf-8"))
+    return parse_checkpoint_text(checkpoint_path(repo).read_text(encoding="utf-8"))
+
+
+def committed_checkpoint(repo: Path) -> dict:
+    """The checkpoint as committed at HEAD. Verify commands for QA come from here, not the working tree."""
+    proc = subprocess.run(["git", "-C", str(repo), "show", "HEAD:engineering/checkpoint.json"],
+                          capture_output=True, text=True, check=False)
+    if proc.returncode != 0:
+        raise ValueError(f"no committed checkpoint at HEAD: {proc.stderr.strip()[:200]}")
+    return parse_checkpoint_text(proc.stdout)
 
 
 def save_checkpoint(repo: Path, data: dict) -> None:
@@ -85,6 +127,21 @@ def save_checkpoint(repo: Path, data: dict) -> None:
     os.replace(tmp, path)  # atomic on the same filesystem
 
 
+def update_checkpoint(repo: Path, mutate):
+    """Reload the checkpoint, apply one change, save. Edits made by anyone since the last read are kept."""
+    data = load_checkpoint(repo)
+    result = mutate(data)
+    save_checkpoint(repo, data)
+    return result
+
+
+def find_task(data: dict, tid: str) -> dict | None:
+    for t in data.get("tasks", []):
+        if isinstance(t, dict) and t.get("id") == tid:
+            return t
+    return None
+
+
 def validate_tasks(tasks: object) -> list[str]:
     if not isinstance(tasks, list):
         return ["tasks must be a list"]
@@ -93,36 +150,94 @@ def validate_tasks(tasks: object) -> list[str]:
     if len(ids) != len(set(ids)):
         errors.append("task ids must be unique")
     known = set(ids)
+    graph: dict[str, list[str]] = {}
     for t in tasks:
         if not isinstance(t, dict):
             errors.append("each task must be an object")
             continue
         tid = t.get("id", "?")
+        if not isinstance(tid, str) or not TASK_ID_PATTERN.match(tid):
+            errors.append(f"{tid!r}: task id must match {TASK_ID_PATTERN.pattern}")
         if t.get("status") not in TASK_STATUSES:
             errors.append(f"{tid}: status must be one of {sorted(TASK_STATUSES)}")
         if t.get("authority") not in TASK_AUTHORITY:
             errors.append(f"{tid}: authority must be one of {sorted(TASK_AUTHORITY)}")
         if t.get("completion") not in TASK_COMPLETION:
             errors.append(f"{tid}: completion must be one of {sorted(TASK_COMPLETION)}")
-        if not isinstance(t.get("requires", []), list):
-            errors.append(f"{tid}: requires must be a list")
-        for dep in t.get("requires", []) if isinstance(t.get("requires"), list) else []:
-            if dep not in known:
+        requires = t.get("requires", [])
+        if not isinstance(requires, list) or not all(isinstance(d, str) for d in requires):
+            errors.append(f"{tid}: requires must be a list of task ids")
+            requires = []
+        for dep in requires:
+            if dep == tid:
+                errors.append(f"{tid}: a task cannot require itself")
+            elif dep not in known:
                 errors.append(f"{tid}: requires unknown task {dep}")
-        if t.get("completion") == "verify" and not t.get("verify"):
+        graph[str(tid)] = [d for d in requires if d != tid]
+        verify = t.get("verify")
+        if verify is not None:
+            if not isinstance(verify, list) or not all(isinstance(c, str) and c.strip() for c in verify):
+                errors.append(f"{tid}: verify must be a list of non-empty command strings")
+            else:
+                for c in verify:
+                    first = c.strip().split()[0]
+                    if first in TRIVIAL_COMMANDS:
+                        errors.append(f"{tid}: verify command '{c}' passes without checking anything")
+        if t.get("completion") == "verify" and not verify:
             errors.append(f"{tid}: completion 'verify' needs at least one verify command")
         if t.get("status") == "blocked" and not t.get("blocker_ref"):
             errors.append(f"{tid}: blocked task needs blocker_ref")
+        if t.get("status") == "done":
+            for dep in requires:
+                dep_task = next((x for x in tasks if isinstance(x, dict) and x.get("id") == dep), None)
+                if dep_task is not None and dep_task.get("status") != "done":
+                    errors.append(f"{tid}: marked done but requires {dep}, which is {dep_task.get('status')}")
+    cycle = find_cycle(graph)
+    if cycle:
+        errors.append("dependency cycle: " + " -> ".join(cycle))
     return errors
 
 
-def by_id(tasks: list[dict]) -> dict[str, dict]:
-    return {t["id"]: t for t in tasks}
+def find_cycle(graph: dict[str, list[str]]) -> list[str] | None:
+    state: dict[str, int] = {}  # 1 = on stack, 2 = finished
+    stack: list[str] = []
+
+    def visit(node: str) -> list[str] | None:
+        state[node] = 1
+        stack.append(node)
+        for dep in graph.get(node, []):
+            if dep not in graph:
+                continue
+            if state.get(dep) == 1:
+                return stack[stack.index(dep):] + [dep]
+            if state.get(dep) is None:
+                found = visit(dep)
+                if found:
+                    return found
+        stack.pop()
+        state[node] = 2
+        return None
+
+    for node in graph:
+        if state.get(node) is None:
+            found = visit(node)
+            if found:
+                return found
+    return None
+
+
+def validate_full(data: dict) -> list[str]:
+    errors = list(status_mod.validate_checkpoint(data))
+    if "tasks" not in data:
+        errors.append("checkpoint has no 'tasks' list")
+    else:
+        errors.extend(validate_tasks(data["tasks"]))
+    return errors
 
 
 def next_task(tasks: list[dict]) -> tuple[dict | None, list[str]]:
     """Return (eligible task or None, one reason line per task that was not chosen)."""
-    index = by_id(tasks)
+    index = {t["id"]: t for t in tasks}
     reasons: list[str] = []
     chosen: dict | None = None
     for t in tasks:
@@ -158,7 +273,10 @@ def read_control(repo: Path) -> str:
     if not path.exists():
         return "running"
     try:
-        return json.loads(path.read_text(encoding="utf-8")).get("state", "running")
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            return "paused"
+        return str(data.get("state", "running"))
     except (OSError, json.JSONDecodeError):
         return "paused"  # an unreadable control file fails safe: do not start work
 
@@ -178,9 +296,8 @@ def read_journal(repo: Path, limit: int = 5) -> list[dict]:
     path = repo / "engineering" / "runtime" / "journal.jsonl"  # reads never create directories
     if not path.exists():
         return []
-    lines = path.read_text(encoding="utf-8").splitlines()
     out = []
-    for line in lines[-limit:]:
+    for line in path.read_text(encoding="utf-8").splitlines()[-limit:]:
         try:
             out.append(json.loads(line))
         except json.JSONDecodeError:
@@ -188,59 +305,85 @@ def read_journal(repo: Path, limit: int = 5) -> list[dict]:
     return out
 
 
-def pid_alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
+def lock_held(repo: Path) -> bool:
+    """True if another process holds the run lock. Probing never leaves the lock held."""
+    path = repo / "engineering" / "runtime" / "run.lock"
+    if fcntl is None or not path.exists():
         return False
-    except PermissionError:
-        return True
-    return True
+    with path.open("r") as fh:
+        try:
+            fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+        fcntl.flock(fh, fcntl.LOCK_UN)
+    return False
 
 
 class RunLock:
-    """A lock file holding the pid of the active run. A lock whose pid is gone is recovered."""
+    """Exclusive, non-blocking lock. The OS drops it when the holding process exits, so a crash never
+    leaves a lock that blocks later runs. If the previous record shows an active run, the interruption is
+    journaled as a recovery."""
 
     def __init__(self, repo: Path, command: str):
-        self.path = runtime_dir(repo) / "run.lock"
         self.repo = repo
         self.command = command
+        self.path = runtime_dir(repo) / "run.lock"
+        self.fh = None
 
     def __enter__(self) -> "RunLock":
-        if self.path.exists():
+        if fcntl is None:
+            raise Refused("this runner needs POSIX file locking (Linux or macOS); it will not run mutating commands here")
+        fh = self.path.open("a+", encoding="utf-8")
+        try:
+            fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            fh.close()
+            raise Refused("another run is active (lock held)")
+        fh.seek(0)
+        previous = fh.read().strip()
+        if previous:
             try:
-                old = json.loads(self.path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
-                old = {}
-            pid = int(old.get("pid", 0) or 0)
-            if pid and pid != os.getpid() and pid_alive(pid):
-                raise Refused(f"another run is active (pid {pid}, command '{old.get('command')}')")
-            journal(self.repo, {"event": "recovered_interrupted_run", "previous_pid": pid,
-                                "previous_command": old.get("command"), "previous_started": old.get("started")})
-        self.path.write_text(json.dumps({"pid": os.getpid(), "command": self.command, "started": utc_now()}) + "\n",
-                             encoding="utf-8")
+                prev = json.loads(previous)
+            except json.JSONDecodeError:
+                prev = {}
+            if isinstance(prev, dict) and prev.get("state") == "active":
+                journal(self.repo, {"event": "recovered_interrupted_run", "previous_pid": prev.get("pid"),
+                                    "previous_command": prev.get("command"), "previous_started": prev.get("started")})
+        fh.seek(0)
+        fh.truncate()
+        fh.write(json.dumps({"state": "active", "pid": os.getpid(), "command": self.command,
+                             "started": utc_now()}) + "\n")
+        fh.flush()
+        self.fh = fh
         return self
 
     def __exit__(self, *exc: object) -> None:
-        try:
-            self.path.unlink()
-        except FileNotFoundError:
-            pass
+        if self.fh is None:
+            return
+        self.fh.seek(0)
+        self.fh.truncate()
+        self.fh.write(json.dumps({"state": "released", "released_utc": utc_now()}) + "\n")
+        self.fh.flush()
+        fcntl.flock(self.fh, fcntl.LOCK_UN)
+        self.fh.close()
+        self.fh = None
 
 
 # ---------- verification ----------
 
 def run_verify(cwd: Path, commands: list[str], log_dir: Path, label: str) -> tuple[bool, list[dict]]:
-    """Run commands in order, stop at the first failure. Each command's output goes to a log file."""
+    """Run commands in order under bash with pipefail; stop at the first failure. Output goes to log files."""
     log_dir.mkdir(parents=True, exist_ok=True)
+    env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
     results: list[dict] = []
     for i, cmd in enumerate(commands, start=1):
         try:
-            proc = subprocess.run(cmd, shell=True, cwd=str(cwd), capture_output=True, text=True,
-                                  timeout=VERIFY_TIMEOUT_SECONDS)
+            proc = subprocess.run(["bash", "-o", "pipefail", "-c", cmd], cwd=str(cwd), capture_output=True,
+                                  text=True, timeout=VERIFY_TIMEOUT_SECONDS, env=env)
             code, output = proc.returncode, proc.stdout + proc.stderr
         except subprocess.TimeoutExpired as exc:
-            code, output = 124, f"timed out after {VERIFY_TIMEOUT_SECONDS}s\n{exc.stdout or ''}"
+            code = 124
+            output = f"timed out after {VERIFY_TIMEOUT_SECONDS}s\n{exc.stdout or ''}"
         log = log_dir / f"{label}-{i}.log"
         log.write_text(f"$ {cmd}\nexit={code}\n\n{output}", encoding="utf-8")
         results.append({"command": cmd, "exit": code, "log": str(log)})
@@ -272,30 +415,72 @@ def write_agent_spec(repo: Path, task: dict) -> Path:
     return path
 
 
+def git(repo: Path, *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, check=False)
+
+
+def code_unchanged_since(repo: Path, qa_head: str) -> tuple[bool, str]:
+    """True if no file other than the checkpoint and runtime state changed between qa_head and HEAD."""
+    if git(repo, "cat-file", "-e", f"{qa_head}^{{commit}}").returncode != 0:
+        return False, f"QA commit {qa_head[:12]} is not in this repository"
+    proc = git(repo, "diff", "--name-only", qa_head, "HEAD", "--", ".",
+               ":(exclude)engineering/checkpoint.json", ":(exclude)engineering/runtime")
+    if proc.returncode != 0:
+        return False, f"cannot compare with QA commit: {proc.stderr.strip()[:200]}"
+    changed = [line for line in proc.stdout.splitlines() if line.strip()]
+    if changed:
+        return False, f"code changed since QA at {qa_head[:12]}: {', '.join(changed[:5])}"
+    return True, ""
+
+
+def current_qa(repo: Path, data: dict, task: dict) -> tuple[dict | None, str]:
+    """The latest QA record for the task, if it is still current. Returns (record, reason-if-not)."""
+    records = [q for q in data.get("agentic_qa", []) if q.get("task") == task["id"]]
+    if not records:
+        return None, "no agentic QA record for this task; run run-agentic-qa first"
+    last = records[-1]
+    if last.get("result") != "PASS":
+        return None, f"latest QA {last.get('id')} is {last.get('result')}, not PASS"
+    if last.get("verify") != task.get("verify"):
+        return None, f"verify commands changed since {last.get('id')}; run run-agentic-qa again"
+    unchanged, reason = code_unchanged_since(repo, last.get("head", ""))
+    if not unchanged:
+        return None, f"{reason}; run run-agentic-qa again"
+    return last, ""
+
+
 # ---------- commands ----------
+
+def require_valid_checkpoint(repo: Path) -> dict:
+    data = load_checkpoint(repo)
+    errors = validate_full(data)
+    if errors:
+        raise ValueError("; ".join(errors[:5]))
+    return data
+
 
 def cmd_status(repo: Path, args: argparse.Namespace) -> int:
     data = load_checkpoint(repo)
-    errors = status_mod.validate_checkpoint(data) + validate_tasks(data.get("tasks", []))
-    tasks = data.get("tasks", [])
+    errors = validate_full(data)
+    tasks = data.get("tasks", []) if isinstance(data.get("tasks"), list) else []
     counts: dict[str, int] = {}
     for t in tasks:
-        counts[t.get("status", "?")] = counts.get(t.get("status", "?"), 0) + 1
-    nxt, reasons = next_task(tasks)
+        if isinstance(t, dict):
+            counts[str(t.get("status", "?"))] = counts.get(str(t.get("status", "?")), 0) + 1
+    nxt, _ = next_task([t for t in tasks if isinstance(t, dict) and "id" in t]) if not errors else (None, [])
     print("== Project status (read-only) ==")
     print(f"Milestone : {data.get('milestone')}")
     print(f"Control   : {read_control(repo)}")
     print(f"Tasks     : " + ", ".join(f"{k}={v}" for k, v in sorted(counts.items())))
     print(f"Next      : {nxt['id'] + ' ' + nxt['title'] if nxt else 'none eligible'}")
     print(f"Defects   : {len(data.get('defects', []))} recorded")
-    open_dec = [d for d in data.get("owner_decisions", []) if d.get("status") == "open"]
+    open_dec = [d for d in data.get("owner_decisions", []) if isinstance(d, dict) and d.get("status") == "open"]
     print(f"Owner decisions open: {len(open_dec)}")
     if errors:
         print("Checkpoint errors:")
         for e in errors:
             print(f"  - {e}")
-    lock = repo / "engineering" / "runtime" / "run.lock"
-    print(f"Active run: {'lock file present' if lock.exists() else 'none'}")
+    print(f"Active run: {'yes (lock held)' if lock_held(repo) else 'none'}")
     recent = read_journal(repo)
     if recent:
         print("Last journal entries:")
@@ -305,8 +490,8 @@ def cmd_status(repo: Path, args: argparse.Namespace) -> int:
 
 
 def cmd_next(repo: Path, args: argparse.Namespace) -> int:
-    tasks = load_checkpoint(repo).get("tasks", [])
-    nxt, reasons = next_task(tasks)
+    data = require_valid_checkpoint(repo)
+    nxt, reasons = next_task(data["tasks"])
     print(f"Next eligible: {nxt['id'] + ' ' + nxt['title'] if nxt else 'none'}")
     for r in reasons:
         print(f"  not chosen - {r}")
@@ -320,11 +505,11 @@ def cmd_continue(repo: Path, args: argparse.Namespace) -> int:
         return EXIT_REFUSED
     with RunLock(repo, "continue"):
         journal(repo, {"event": "run_started"})
-        data = load_checkpoint(repo)
-        errors = validate_tasks(data.get("tasks", []))
-        if errors:
-            journal(repo, {"event": "run_refused_invalid_checkpoint", "errors": errors})
-            print("Refused: invalid task list:", *errors, sep="\n  - ")
+        try:
+            require_valid_checkpoint(repo)
+        except ValueError as exc:
+            journal(repo, {"event": "run_refused_invalid_checkpoint", "errors": str(exc)})
+            print(f"Refused: invalid checkpoint: {exc}")
             return EXIT_BAD_CHECKPOINT
         exit_code = EXIT_OK
         processed = 0
@@ -333,41 +518,69 @@ def cmd_continue(repo: Path, args: argparse.Namespace) -> int:
                 journal(repo, {"event": "run_stopped_by_control"})
                 print("Stopped: control changed to pause or stop.")
                 break
-            data = load_checkpoint(repo)
+            try:
+                data = require_valid_checkpoint(repo)  # re-read every step: edits made during the run are seen
+            except ValueError as exc:
+                journal(repo, {"event": "run_stopped_invalid_checkpoint", "errors": str(exc)})
+                print(f"Stopped: checkpoint became invalid: {exc}")
+                return EXIT_BAD_CHECKPOINT
             task, _ = next_task(data["tasks"])
             if task is None:
                 journal(repo, {"event": "no_eligible_task"})
                 print("No eligible task remains.")
                 break
             processed += 1
+            tid = task["id"]
             if task["completion"] == "agent":
                 spec = write_agent_spec(repo, task)
-                task["status"] = "awaiting_agent"
-                save_checkpoint(repo, data)
-                journal(repo, {"event": "delegation_required", "task": task["id"], "spec": str(spec)})
-                print(f"{task['id']}: delegation required. Specification: {spec}")
+
+                def mark_awaiting(d: dict) -> str:
+                    t = find_task(d, tid)
+                    if t is not None and t["status"] == "ready":
+                        t["status"] = "awaiting_agent"
+                        return "ok"
+                    return "conflict"
+
+                if update_checkpoint(repo, mark_awaiting) == "ok":
+                    journal(repo, {"event": "delegation_required", "task": tid, "spec": str(spec)})
+                    print(f"{tid}: delegation required. Specification: {spec}")
+                else:
+                    journal(repo, {"event": "conflict_ignored", "task": tid, "stage": "delegation"})
                 continue
-            log_dir = runtime_dir(repo) / "logs" / f"{task['id']}-{utc_now().replace(':', '')}"
-            ok, results = run_verify(repo, task["verify"], log_dir, task["id"])
-            if ok:
-                task["status"] = "done"
-                evidence = "; ".join(f"{r['command']} -> exit {r['exit']}" for r in results)
-                data.setdefault("completed", []).append(
-                    {"id": task["id"], "summary": task["title"], "evidence": evidence,
-                     "logs": str(log_dir.relative_to(repo))})
-                save_checkpoint(repo, data)
-                journal(repo, {"event": "task_done", "task": task["id"], "logs": str(log_dir.relative_to(repo))})
-                print(f"{task['id']}: done. Logs: {log_dir}")
+
+            log_dir = runtime_dir(repo) / "logs" / f"{tid}-{utc_now().replace(':', '')}"
+            ok, results = run_verify(repo, task["verify"], log_dir, tid)
+            rel_logs = str(log_dir.relative_to(repo))
+            failed = results[-1]
+
+            def apply_result(d: dict) -> str:
+                t = find_task(d, tid)
+                if t is None or t["status"] != "ready":
+                    return "conflict"  # someone changed the task while it ran; do not overwrite their change
+                if ok:
+                    t["status"] = "done"
+                    evidence = "; ".join(f"{r['command']} -> exit {r['exit']}" for r in results)
+                    d.setdefault("completed", []).append(
+                        {"id": tid, "summary": t["title"], "evidence": evidence, "logs": rel_logs})
+                    return "done"
+                t["status"] = "failed"
+                d.setdefault("defects", []).append({
+                    "task": tid, "command": failed["command"], "exit": failed["exit"],
+                    "log": str(Path(failed["log"]).relative_to(repo)), "detected_utc": utc_now()})
+                return "failed"
+
+            outcome = update_checkpoint(repo, apply_result)
+            if outcome == "conflict":
+                journal(repo, {"event": "conflict_ignored", "task": tid, "stage": "verify_result"})
+                print(f"{tid}: task changed while it ran; result not recorded. Check the checkpoint.")
+                exit_code = EXIT_FAIL
+            elif outcome == "done":
+                journal(repo, {"event": "task_done", "task": tid, "logs": rel_logs})
+                print(f"{tid}: done. Logs: {log_dir}")
             else:
-                failed = results[-1]
-                task["status"] = "failed"
-                data.setdefault("defects", []).append({
-                    "task": task["id"], "command": failed["command"], "exit": failed["exit"],
-                    "log": failed["log"], "detected_utc": utc_now()})
-                save_checkpoint(repo, data)
-                journal(repo, {"event": "task_failed", "task": task["id"], "command": failed["command"],
+                journal(repo, {"event": "task_failed", "task": tid, "command": failed["command"],
                                "exit": failed["exit"], "log": failed["log"]})
-                print(f"{task['id']}: FAILED (exit {failed['exit']}). Log: {failed['log']}")
+                print(f"{tid}: FAILED (exit {failed['exit']}). Log: {failed['log']}")
                 exit_code = EXIT_FAIL
         else:
             journal(repo, {"event": "run_limit_reached", "limit": MAX_TASKS_PER_RUN})
@@ -391,82 +604,100 @@ def cmd_resume(repo: Path, args: argparse.Namespace) -> int:
 
 
 def cmd_qa(repo: Path, args: argparse.Namespace) -> int:
-    data = load_checkpoint(repo)
-    task = by_id(data.get("tasks", [])).get(args.task)
-    if task is None:
-        print(f"Unknown task {args.task}")
-        return EXIT_FAIL
-    if task["completion"] != "verify":
-        print(f"{args.task} has no verify commands; mechanical QA cannot check it.")
-        return EXIT_FAIL
-    head = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True,
-                          check=False).stdout.strip()
-    if not head:
+    head_proc = git(repo, "rev-parse", "--verify", "HEAD")
+    if head_proc.returncode != 0:
         print("Cannot QA: repository has no commit.")
         return EXIT_FAIL
-    dirty = subprocess.run(["git", "-C", str(repo), "status", "--porcelain"], capture_output=True, text=True,
-                           check=False).stdout.strip() != ""
-    extract = runtime_dir(repo) / "qa" / f"{args.task}-{head[:12]}"
-    if extract.exists():
-        shutil.rmtree(extract)
-    extract.mkdir(parents=True)
-    archive = subprocess.run(f"git -C {shlex.quote(str(repo))} archive HEAD | tar -x -C {shlex.quote(str(extract))}",
-                             shell=True, capture_output=True, text=True, check=False)
-    if archive.returncode != 0:
-        print(f"Cannot extract HEAD for QA: {archive.stderr.strip()[:200]}")
+    head = head_proc.stdout.strip()
+    try:
+        committed = committed_checkpoint(repo)
+    except ValueError as exc:
+        print(f"Cannot QA: {exc}")
         return EXIT_FAIL
-    findings: list[str] = []
-    ok, results = run_verify(extract, task["verify"], runtime_dir(repo) / "qa-logs" / args.task, f"qa-{args.task}")
-    if not ok:
-        failed = results[-1]
-        findings.append(f"verify command failed on clean copy of HEAD: '{failed['command']}' exit {failed['exit']} ({failed['log']})")
-    schema_errors = status_mod.validate_checkpoint(json.loads((extract / "engineering" / "checkpoint.json").read_text(encoding="utf-8")))
-    if schema_errors:
-        findings.append(f"committed checkpoint is invalid: {schema_errors[0]}")
-    if task["status"] == "done" and not any(c.get("id") == task["id"] for c in data.get("completed", [])):
-        findings.append("task is marked done but has no completed record with evidence")
+    task = find_task(committed, args.task)
+    if task is None:
+        raise InvalidRequest(f"unknown task {args.task} at HEAD")
+    if task.get("completion") != "verify":
+        print(f"{args.task} has no verify commands at HEAD; mechanical QA cannot check it.")
+        return EXIT_FAIL
+
+    blocking: list[str] = []
+    notes: list[str] = []
+    committed_errors = validate_full(committed)
+    if committed_errors:
+        blocking.append(f"committed checkpoint is invalid: {committed_errors[0]}")
+    if task.get("status") == "done" and not any(c.get("id") == task["id"] for c in committed.get("completed", [])):
+        blocking.append("task is marked done at HEAD but has no completed record with evidence")
+
+    dirty = git(repo, "status", "--porcelain").stdout.strip() != ""
     if dirty:
-        findings.append("working tree has uncommitted changes; QA examined the committed HEAD only")
-    result = "PASS" if not any(f for f in findings if "uncommitted" not in f) else "FAIL"
-    qa_entries = data.setdefault("agentic_qa", [])
-    entry = {
-        "id": f"QA-{len(qa_entries) + 1:02d}",
-        "subject": f"{args.task} at {head[:12]}",
-        "reviewer_context": args.reviewer_context,
-        "independence_claimed": False,
-        "result": result,
-        "findings": findings,
-        "reviewer": "orchestrator mechanical QA (reproduces verify commands; no language-model judgment)",
-        "limitations": ["does not assess design, semantics or security beyond the verify commands"],
-        "recorded_utc": utc_now(),
-    }
-    qa_entries.append(entry)
-    save_checkpoint(repo, data)
-    journal(repo, {"event": "qa_recorded", "task": args.task, "result": result, "id": entry["id"]})
-    print(f"{entry['id']} {args.task}: {result} ({args.reviewer_context})")
+        notes.append("working tree had uncommitted changes; QA examined the committed HEAD only")
+
+    workdir = Path(tempfile.mkdtemp(prefix="bantay-qa-"))  # outside the repository
+    try:
+        extract = subprocess.run(
+            ["bash", "-o", "pipefail", "-c",
+             f"git -C {shlex.quote(str(repo))} archive HEAD | tar -x -C {shlex.quote(str(workdir))}"],
+            capture_output=True, text=True, check=False)
+        if extract.returncode != 0:
+            blocking.append(f"could not extract HEAD for QA: {extract.stderr.strip()[:200]}")
+        else:
+            log_dir = runtime_dir(repo) / "qa-logs" / f"{args.task}-{head[:12]}"
+            ok, results = run_verify(workdir, task["verify"], log_dir, f"qa-{args.task}")
+            if not ok:
+                failed = results[-1]
+                blocking.append(f"verify command failed on clean copy of HEAD: '{failed['command']}' "
+                                f"exit {failed['exit']} ({failed['log']})")
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
+
+    result = "FAIL" if blocking else "PASS"
+    findings = [{"blocking": True, "text": b} for b in blocking] + [{"blocking": False, "text": n} for n in notes]
+
+    def append_record(d: dict) -> dict:
+        qa_entries = d.setdefault("agentic_qa", [])
+        entry = {
+            "id": f"QA-{len(qa_entries) + 1:02d}",
+            "task": args.task,
+            "subject": f"{args.task} at {head[:12]}",
+            "head": head,
+            "verify": list(task["verify"]),
+            "dirty_tree": dirty,
+            "reviewer_context": args.reviewer_context,
+            "independence_claimed": False,
+            "result": result,
+            "findings": findings,
+            "reviewer": "orchestrator mechanical QA (reproduces verify commands from HEAD; no language-model judgment)",
+            "limitations": ["does not assess design, semantics or security beyond the verify commands",
+                            "exit status is the only pass signal; a command that exits 0 after printing a failure passes"],
+            "recorded_utc": utc_now(),
+        }
+        qa_entries.append(entry)
+        return entry
+
+    entry = update_checkpoint(repo, append_record)
+    journal(repo, {"event": "qa_recorded", "task": args.task, "result": result, "id": entry["id"], "head": head[:12]})
+    print(f"{entry['id']} {args.task} at {head[:12]}: {result} ({args.reviewer_context})")
     for f in findings:
-        print(f"  - {f}")
+        print(f"  - {'BLOCKING' if f['blocking'] else 'note'}: {f['text']}")
     return EXIT_OK if result == "PASS" else EXIT_FAIL
 
 
 def cmd_human_qa(repo: Path, args: argparse.Namespace) -> int:
-    data = load_checkpoint(repo)
-    task = by_id(data.get("tasks", [])).get(args.task)
+    data = require_valid_checkpoint(repo)
+    task = find_task(data, args.task)
     if task is None:
-        print(f"Unknown task {args.task}")
-        return EXIT_FAIL
+        raise InvalidRequest(f"unknown task {args.task}")
     if task["status"] != "done":
-        print(f"Refused: {args.task} is '{task['status']}', not done.")
-        return EXIT_FAIL
-    qa = [q for q in data.get("agentic_qa", []) if str(q.get("subject", "")).startswith(args.task + " ")]
-    if not qa or qa[-1].get("result") != "PASS":
-        print(f"Refused: no PASS agentic QA record for {args.task}. Run run-agentic-qa first.")
-        return EXIT_FAIL
-    last = qa[-1]
+        raise Refused(f"{args.task} is '{task['status']}', not done")
+    last, reason = current_qa(repo, data, task)
+    if last is None:
+        raise Refused(reason)
     lines = [
         f"# Human QA package: {task['id']} {task['title']}",
         "",
         "Automated QA is not human approval. This package is for your practical check. It is not formal independent review.",
+        f"Code checked: commit {last['head'][:12]} (agentic QA {last['id']}).",
         "",
         "## 1. Requirement",
         f"{task.get('requirement', 'not stated')}",
@@ -480,10 +711,12 @@ def cmd_human_qa(repo: Path, args: argparse.Namespace) -> int:
         "",
         "## 4. Agentic QA",
         f"{last['id']}: {last['result']} with reviewer context '{last['reviewer_context']}'. Independence claimed: no.",
-        *([f"- finding: {f}" for f in last.get("findings", [])] or ["- no findings from mechanical QA"]),
+        *([f"- {'BLOCKING' if f['blocking'] else 'note'}: {f['text']}" for f in last.get("findings", [])]
+          or ["- no findings from mechanical QA"]),
         "",
         "## 5. Known limitations and residual risks",
         *([f"- {x}" for x in task.get("limitations", [])] or ["- none recorded"]),
+        *[f"- {x}" for x in last.get("limitations", [])],
         "",
         "## 6. Deployment readiness",
         "Not assessed. There is no deployment target; hosting is an open owner decision (D-08).",
@@ -495,7 +728,8 @@ def cmd_human_qa(repo: Path, args: argparse.Namespace) -> int:
         "Pass: every manual step matches its expected result. Fail: any step does not, or an automated check is red.",
         "",
         "## 9. Unresolved owner decisions",
-        *[f"- {d['id']}: {d['question']}" for d in data.get("owner_decisions", []) if d.get("status") == "open"],
+        *[f"- {d['id']}: {d.get('question', '')}" for d in data.get("owner_decisions", [])
+          if isinstance(d, dict) and d.get("status") == "open"],
         "",
         "## 10. Reporting a defect",
         "Give the task id, the step number, what you expected, what you saw, and a screenshot or the log path.",
@@ -527,6 +761,9 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     repo = Path(args.repo).resolve()
+    if args.command in ("run-agentic-qa", "prepare-human-qa") and not TASK_ID_PATTERN.match(args.task):
+        print(f"Invalid task id '{args.task}'. Expected pattern {TASK_ID_PATTERN.pattern}")
+        return EXIT_INVALID_REQUEST
     if not checkpoint_path(repo).exists():
         print(f"No checkpoint at {checkpoint_path(repo)}")
         return EXIT_BAD_CHECKPOINT
@@ -536,13 +773,23 @@ def main(argv: list[str] | None = None) -> int:
         "run-agentic-qa": cmd_qa, "prepare-human-qa": cmd_human_qa,
     }
     try:
-        if args.command in ("run-agentic-qa", "prepare-human-qa"):
+        if args.command == "run-agentic-qa":
             with RunLock(repo, args.command):
                 return handlers[args.command](repo, args)
+        if args.command == "prepare-human-qa":
+            with RunLock(repo, args.command):
+                return handlers[args.command](repo, args)
+        # pause/stop must work while a run is active, so they take no lock; continue takes its own.
         return handlers[args.command](repo, args)
     except Refused as exc:
         print(f"Refused: {exc}")
         return EXIT_REFUSED
+    except InvalidRequest as exc:
+        print(f"Invalid request: {exc}")
+        return EXIT_INVALID_REQUEST
+    except ValueError as exc:
+        print(f"Checkpoint problem: {exc}")
+        return EXIT_BAD_CHECKPOINT
     except (json.JSONDecodeError, KeyError, OSError) as exc:
         print(f"Cannot read or write the checkpoint: {exc}")
         return EXIT_BAD_CHECKPOINT

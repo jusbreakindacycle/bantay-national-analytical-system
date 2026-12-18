@@ -743,18 +743,27 @@
     {
       "id": "T-13",
       "title": "Requirement-to-code traceability check (architecture consistency)",
-      "requirement": "attachment 1d43bf09 section 6",
+      "requirement": "attachment 1d43bf09 section 6: requirement-to-code traceability check. Narrow scope: scripts/traceability_check.py reads engineering/checkpoint.json at a git ref; for every task with status done it reports (1) each verify command's test file that does not exist at that ref, and (2) each test file that defines no test function (def test_). Exit 1 if any is reported.",
       "requires": [
         "T-01"
       ],
-      "status": "awaiting_agent",
+      "status": "ready",
       "authority": "executable",
       "completion": "agent",
-      "verify": [],
-      "limitations": [
-        "needs an agent; no product code on main yet"
+      "verify": [
+        "python3 -m pytest -q scripts/test_traceability_check.py"
       ],
-      "manual_steps": []
+      "limitations": [
+        "checks the existence of test files and test functions, not that the tests cover the requirement"
+      ],
+      "manual_steps": [
+        "Run: python3 scripts/traceability_check.py --repo . --ref HEAD",
+        "Expected: a list of done tasks with any missing or empty test files; exit code 0 when none."
+      ],
+      "allowed_files": [
+        "scripts/traceability_check.py",
+        "scripts/test_traceability_check.py"
+      ]
     }
   ],
   "defects": []

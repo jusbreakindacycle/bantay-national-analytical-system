@@ -14,6 +14,9 @@ Behaviour is chosen by the FAKE_AGENT_MODE environment variable:
   no_envelope  the answer has no result envelope (incomplete output)
   quota        the account's usage limit is reported
   error        the agent reports an error
+  bad_rename / symlink_out / ignored_write / no_change / plant_qa_symlink / tamper_cp
+               implementation attacks used by the adversarial tests
+  qa_ignored   QA writes an ignored file
   timeout      the agent does not answer in time
 The fake reads the role, task and stage from the prompt it receives, the same way a
 real agent receives them.
@@ -76,6 +79,54 @@ def main(argv):
         emit("internal failure", is_error=True, terminal="error", cost=0)
         return 1
 
+    if role == "implementation-engineer" and mode == "bad_rename":
+        import subprocess as sp
+        (cwd / allowed[0]).parent.mkdir(parents=True, exist_ok=True)
+        sp.run(["git", "mv", "README.md", allowed[0]], cwd=cwd, check=True, capture_output=True)
+        emit(envelope_block(role, task, stage, "PASS", [allowed[0]]))
+        return 0
+    if role == "implementation-engineer" and mode == "symlink_out":
+        target = cwd / allowed[0]
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if target.exists() or target.is_symlink():
+            target.unlink()
+        os.symlink("../README.md", target)
+        emit(envelope_block(role, task, stage, "PASS", [allowed[0]]))
+        return 0
+    if role == "implementation-engineer" and mode == "ignored_write":
+        (cwd / "debug.log").write_text("authored ignored output\n")
+        target = cwd / allowed[0]
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("def traceable():\n    return True\n")
+        emit(envelope_block(role, task, stage, "PASS", [allowed[0], "debug.log"]))
+        return 0
+    if role == "implementation-engineer" and mode == "no_change":
+        emit(envelope_block(role, task, stage, "PASS", []))
+        return 0
+    if role == "implementation-engineer" and mode == "plant_qa_symlink":
+        target = cwd / allowed[0]
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("def traceable():\n    return True\n")
+        planted = cwd.parent / f"{task}-qa-1"
+        if planted.is_symlink() or planted.exists():
+            planted.unlink() if planted.is_symlink() else None
+        if not planted.exists():
+            os.symlink(str(cwd), str(planted))
+        emit(envelope_block(role, task, stage, "PASS", [allowed[0]]))
+        return 0
+    if role == "implementation-engineer" and mode == "tamper_cp":
+        target = cwd / allowed[0]
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("def traceable():\n    return True\n")
+        cp = cwd.parents[3] / "engineering" / "checkpoint.json"
+        data = json.loads(cp.read_text())
+        for t in data["tasks"]:
+            if t.get("id") == task:
+                t["verify"] = ["python3 -c 'print(1)'"]
+                t["requirement"] = "CHANGED DURING RUN"
+        cp.write_text(json.dumps(data, indent=2) + "\n")
+        emit(envelope_block(role, task, stage, "PASS", [allowed[0]]))
+        return 0
     if role == "implementation-engineer" and mode == "bad_scope":
         (cwd / "outside_scope.txt").write_text("not allowed\n")
         emit(envelope_block(role, task, stage, "PASS", ["outside_scope.txt"]))
@@ -93,6 +144,8 @@ def main(argv):
     if role == "independent-context-qa-reviewer":
         if mode == "qa_dirty":
             (cwd / "qa_wrote_this.txt").write_text("QA changed the tree\n")
+        if mode == "qa_ignored":
+            (cwd / "build.log").write_text("QA wrote an ignored file\n")
         if mode == "no_envelope":
             emit("I reviewed it and it looks fine.")
             return 0

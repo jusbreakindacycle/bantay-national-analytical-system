@@ -557,6 +557,7 @@ def cmd_continue(repo: Path, args: argparse.Namespace) -> int:
 
 def continue_locked(repo: Path) -> int:
     """The run loop. The caller must hold the run lock."""
+    run_started = utc_now()  # the run budget counts attempts started at or after this time, across all tasks
     journal(repo, {"event": "run_started"})
     try:
         require_valid_checkpoint(repo)
@@ -586,7 +587,7 @@ def continue_locked(repo: Path) -> int:
         tid = task["id"]
         if task["completion"] == "agent" and delegation_enabled():
             try:
-                kind, info = delegate_agent_task(repo, task)
+                kind, info = delegate_agent_task(repo, task, run_started)
             except AgentStopped as exc:
                 journal(repo, {"event": "delegation_stopped", "task": tid, "reason": str(exc)})
                 print(f"{tid}: delegation stopped: {exc}. The task stays waiting; resume after the limit clears.")
@@ -674,7 +675,7 @@ def delegation_enabled() -> bool:
     return os.environ.get("BANTAY_DELEGATE", "1") != "0"
 
 
-def delegate_agent_task(repo: Path, task: dict) -> tuple[str, dict]:
+def delegate_agent_task(repo: Path, task: dict, run_started: str) -> tuple[str, dict]:
     """Run the agent pipeline for one task and apply its outcome to the checkpoint.
 
     Returns ("done" | "failed" | "unavailable", info). Raises AgentStopped when the run must end."""
@@ -685,8 +686,15 @@ def delegate_agent_task(repo: Path, task: dict) -> tuple[str, dict]:
     base = git(repo, "rev-parse", "HEAD").stdout.strip()
     if not base:
         raise AgentStopped("repository has no commit")
+    snapshot = (list(task.get("verify", [])), task.get("requirement"))
+    runtime = runtime_dir(repo)
+
+    def unchanged(t: dict) -> bool:
+        return (list(t.get("verify", [])), t.get("requirement")) == snapshot
+
     try:
-        outcome = ap.run_pipeline(repo, task, base, runtime_dir(repo), {})
+        outcome = ap.run_pipeline(repo, task, base, runtime, {},
+                                  run_spend=lambda: al.spent_since(runtime, run_started))
     except al.BudgetExceeded as exc:
         raise AgentStopped(f"run budget reached: {exc}") from exc
     except al.AgentError as exc:
@@ -698,7 +706,7 @@ def delegate_agent_task(repo: Path, task: dict) -> tuple[str, dict]:
     if outcome["outcome"] == "failed":
         def mark_failed(d: dict) -> None:
             t = find_task(d, tid)
-            if t is not None and t["status"] in ("ready", "awaiting_agent"):
+            if t is not None and t["status"] in ("ready", "awaiting_agent") and unchanged(t):
                 t["status"] = "failed"
             d.setdefault("defects", []).append({"task": tid, "stage": outcome.get("stage"),
                                                 "reason": outcome.get("reason"),
@@ -710,8 +718,8 @@ def delegate_agent_task(repo: Path, task: dict) -> tuple[str, dict]:
     # done: QA record, completed record, human-QA package (human confirmation still pending)
     def mark_done(d: dict) -> dict:
         t = find_task(d, tid)
-        if t is None or t["status"] not in ("ready", "awaiting_agent"):
-            return {}
+        if t is None or t["status"] not in ("ready", "awaiting_agent") or not unchanged(t):
+            return {}  # changed while the pipeline ran: do not record a result for different work
         qa_entry = ap.write_qa_record(d, tid, outcome, task.get("verify", []))
         t["status"] = "done"
         d.setdefault("completed", []).append({
@@ -723,7 +731,7 @@ def delegate_agent_task(repo: Path, task: dict) -> tuple[str, dict]:
 
     qa_entry = update_checkpoint(repo, mark_done)
     if not qa_entry:
-        return "unavailable", {"stage": "checkpoint", "reason": "task changed while the pipeline ran"}
+        return "unavailable", {"stage": "checkpoint", "reason": "task changed while the pipeline ran; nothing recorded"}
     out_dir = runtime_dir(repo) / "human-qa"
     out_dir.mkdir(parents=True, exist_ok=True)
     package = out_dir / f"{tid}.md"

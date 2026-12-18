@@ -41,7 +41,7 @@ def _unavailable(stage: str, result: dict) -> dict:
             "status": result.get("status")}
 
 
-def run_pipeline(repo: Path, task: dict, base: str, runtime: Path, checkpoint_data: dict) -> dict:
+def run_pipeline(repo: Path, task: dict, base: str, runtime: Path, checkpoint_data: dict, run_spend=None) -> dict:
     """Run the pipeline for one task. Returns an outcome dict; does not write the checkpoint."""
     tid = task["id"]
     allowed = task.get("allowed_files") or []
@@ -50,6 +50,7 @@ def run_pipeline(repo: Path, task: dict, base: str, runtime: Path, checkpoint_da
         return {"outcome": "failed", "stage": "setup", "reason": "task needs allowed_files and verify commands"}
 
     store = al.AttemptStore(runtime, tid)
+    spend = run_spend  # run-level spend function (all tasks in one continue run), or None for this task only
     impl_wt = runtime / "worktrees" / f"{tid}-impl"
     al.ensure_worktree(repo, impl_wt, branch=f"agent/{tid}", ref=base)
     logs = runtime / "logs" / tid
@@ -59,7 +60,7 @@ def run_pipeline(repo: Path, task: dict, base: str, runtime: Path, checkpoint_da
     an_prof = al.PROFILES["requirements-analyst"]
     an_prompt = al.build_prompt(repo, an_prof, task, "analysis", {})
     an = al.guarded_invoke(store, "analysis-1", repo, an_prof, an_prompt, impl_wt,
-                           _expected(tid, "analysis", an_prof.role), al.input_digest(an_prompt), runtime / "raw")
+                           _expected(tid, "analysis", an_prof.role), al.input_digest(an_prompt), runtime / "raw", spend_fn=spend)
     if an["status"] != "completed":
         return _unavailable("analysis", an)
     attempts.append("analysis-1")
@@ -76,7 +77,7 @@ def run_pipeline(repo: Path, task: dict, base: str, runtime: Path, checkpoint_da
         imp_prompt = al.build_prompt(repo, impl_prof, task, stage,
                                      {"analysis": analysis, "findings": findings})
         imp = al.guarded_invoke(store, stage, repo, impl_prof, imp_prompt, impl_wt,
-                                _expected(tid, stage, impl_prof.role), al.input_digest(imp_prompt), runtime / "raw")
+                                _expected(tid, stage, impl_prof.role), al.input_digest(imp_prompt), runtime / "raw", spend_fn=spend)
         if imp["status"] != "completed":
             return _unavailable(stage, imp)
         attempts.append(stage)
@@ -90,6 +91,25 @@ def run_pipeline(repo: Path, task: dict, base: str, runtime: Path, checkpoint_da
                                                        "summary": "scope violation",
                                                        "reproduction": f"git diff --name-only {base}",
                                                        "files": bad, "evidence": "runner scope check"}]}
+
+        # gate: an implementation must change something, and must not leave ignored files or symlinks
+        if not files:
+            findings = [{"severity": "important", "summary": "the implementation changed no files",
+                         "reproduction": "git diff --name-only against the base", "files": [],
+                         "evidence": "runner change check"}]
+            continue
+        ignored = al.ignored_authored(impl_wt)
+        if ignored:
+            return {"outcome": "failed", "stage": stage, "reason": "ignored files were created in the task worktree",
+                    "out_of_scope": ignored, "findings": [{"severity": "critical", "summary": "ignored files written",
+                                                           "reproduction": "git ls-files --others --ignored",
+                                                           "files": ignored, "evidence": "runner ignored-file check"}]}
+        links = [f for f in files if (impl_wt / f).is_symlink()]
+        if links:
+            return {"outcome": "failed", "stage": stage, "reason": "symbolic links in the change",
+                    "out_of_scope": links, "findings": [{"severity": "critical", "summary": "symlink in change",
+                                                         "reproduction": "ls -l the listed files",
+                                                         "files": links, "evidence": "runner link check"}]}
 
         # gate: the runner runs the verify commands itself
         ok, res = al.run_verify_in(impl_wt, verify, logs / stage, f"{stage}-verify")
@@ -107,12 +127,14 @@ def run_pipeline(repo: Path, task: dict, base: str, runtime: Path, checkpoint_da
 
         # QA in a separate detached worktree at the implementation commit
         qa_wt = runtime / "worktrees" / f"{tid}-qa-{cycle}"
-        al.ensure_worktree(repo, qa_wt, branch=None, ref=head)
+        al.fresh_detached_worktree(repo, qa_wt, head)  # always a new tree we created, never a reused path
+        if qa_wt.resolve() == impl_wt.resolve():
+            raise al.AgentError("QA worktree resolves to the implementer's worktree")
         diff = _diff(impl_wt, base, head)
         qa_prompt = al.build_prompt(repo, qa_prof, task, "qa", {"diff": diff})
         qa_key = f"qa-{cycle}"
         qa = al.guarded_invoke(store, qa_key, repo, qa_prof, qa_prompt, qa_wt,
-                               _expected(tid, "qa", qa_prof.role), al.input_digest(qa_prompt), runtime / "raw")
+                               _expected(tid, "qa", qa_prof.role), al.input_digest(qa_prompt), runtime / "raw", spend_fn=spend)
         if qa["status"] != "completed":
             return _unavailable(qa_key, qa)
         attempts.append(qa_key)

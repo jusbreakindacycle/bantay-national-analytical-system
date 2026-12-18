@@ -144,15 +144,26 @@ def build_prompt(repo: Path, profile: RoleProfile, task: dict, stage: str, extra
 
 # ---------- envelope ----------
 
+def _no_duplicate_keys(pairs):
+    seen = {}
+    for k, v in pairs:
+        if k in seen:
+            raise ValueError(f"duplicate key {k!r}")
+        seen[k] = v
+    return seen
+
+
 def extract_envelope(text: str, expected: dict) -> tuple[dict | None, str]:
-    """Return (envelope, "") if valid, else (None, reason)."""
+    """Return (envelope, "") if valid, else (None, reason). Exactly one envelope is allowed."""
     if not text or ENVELOPE_BEGIN not in text or ENVELOPE_END not in text:
         return None, "no result envelope in the agent's answer"
-    body = text.rsplit(ENVELOPE_BEGIN, 1)[1].split(ENVELOPE_END, 1)[0].strip()
+    if text.count(ENVELOPE_BEGIN) != 1 or text.count(ENVELOPE_END) != 1:
+        return None, "the answer must contain exactly one result envelope"
+    body = text.split(ENVELOPE_BEGIN, 1)[1].split(ENVELOPE_END, 1)[0].strip()
     try:
-        env = json.loads(body)
-    except json.JSONDecodeError as exc:
-        return None, f"envelope is not valid JSON: {exc.msg}"
+        env = json.loads(body, object_pairs_hook=_no_duplicate_keys)
+    except (json.JSONDecodeError, ValueError) as exc:
+        return None, f"envelope is not valid JSON: {getattr(exc, 'msg', exc)}"
     if not isinstance(env, dict):
         return None, "envelope must be a JSON object"
     if env.get("status") not in ENVELOPE_STATUSES:
@@ -266,13 +277,28 @@ class AttemptStore:
         os.replace(tmp, self.path(key))
 
     def spent(self) -> float:
-        total = 0.0
-        for p in self.dir.glob("*.json"):
-            try:
-                total += float(json.loads(p.read_text(encoding="utf-8")).get("cost_usd") or 0.0)
-            except (OSError, ValueError, AttributeError):
-                continue
-        return total
+        return sum(_attempt_spend(p) for p in self.dir.glob("*.json"))
+
+
+def _attempt_spend(path: Path, since: str = "") -> float:
+    """Cost of one attempt file. A running attempt counts its reserve, because its real cost is unknown."""
+    try:
+        rec = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return 0.0
+    if not isinstance(rec, dict) or (since and str(rec.get("started", "")) < since):
+        return 0.0
+    if rec.get("status") == "running":
+        return float(rec.get("reserved_usd") or DEFAULT_PER_CALL_BUDGET)
+    return float(rec.get("cost_usd") or 0.0)
+
+
+def spent_since(runtime: Path, since: str) -> float:
+    """Spend across ALL tasks for attempts started at or after `since` (one continue run)."""
+    total = 0.0
+    for p in (runtime / "attempts").glob("*/*.json"):
+        total += _attempt_spend(p, since)
+    return total
 
 
 def input_digest(*parts: str) -> str:
@@ -287,16 +313,20 @@ def run_budget_cap() -> float:
 
 
 def guarded_invoke(store: AttemptStore, key: str, repo: Path, profile: RoleProfile, prompt: str,
-                   cwd: Path, expected: dict, digest: str, raw_dir: Path) -> dict:
-    """Run one attempt unless an identical attempt already completed. Records the result either way."""
+                   cwd: Path, expected: dict, digest: str, raw_dir: Path, spend_fn=None) -> dict:
+    """Run one attempt unless an identical attempt already completed. Records the result either way.
+
+    spend_fn returns the spend that counts against the run budget (defaults to this task's attempts)."""
     prior = store.read(key)
     if prior and prior.get("status") == "completed" and prior.get("input_digest") == digest:
         return {**prior, "resumed": True}
     cap = run_budget_cap()
-    if store.spent() + profile.budget_usd > cap:
-        raise BudgetExceeded(f"run budget ${cap:.2f} would be exceeded by {key}; spent ${store.spent():.2f}")
+    spent = spend_fn() if spend_fn else store.spent()
+    if spent + profile.budget_usd > cap:
+        raise BudgetExceeded(f"run budget ${cap:.2f} would be exceeded by {key}; spent ${spent:.2f}")
     started = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    store.write(key, {"status": "running", "role": profile.role, "started": started, "input_digest": digest})
+    store.write(key, {"status": "running", "role": profile.role, "started": started, "input_digest": digest,
+                      "reserved_usd": profile.budget_usd})
     result = invoke_agent(repo, profile, prompt, cwd, expected, raw_dir, profile.budget_usd)
     record = {"status": result.status, "role": profile.role, "started": started,
               "finished": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "input_digest": digest,
@@ -310,6 +340,24 @@ def guarded_invoke(store: AttemptStore, key: str, repo: Path, profile: RoleProfi
 
 def git(cwd: Path, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True, check=False)
+
+
+def fresh_detached_worktree(repo: Path, path: Path, ref: str) -> None:
+    """Create a detached worktree at ref at a path that is guaranteed to be ours.
+
+    Any existing entry, including a symlink an implementer may have planted, is removed first."""
+    target = git(repo, "rev-parse", "--verify", f"{ref}^{{commit}}").stdout.strip()
+    if path.is_symlink() or path.is_file():
+        path.unlink()
+    elif path.exists():
+        git(repo, "worktree", "remove", "--force", str(path))
+        if path.exists():
+            shutil.rmtree(path)
+    git(repo, "worktree", "prune")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    proc = git(repo, "worktree", "add", "-q", "--detach", str(path), target)
+    if proc.returncode != 0:
+        raise AgentError(f"cannot create QA worktree: {proc.stderr.strip()[:200]}")
 
 
 def ensure_worktree(repo: Path, path: Path, branch: str | None, ref: str) -> None:
@@ -335,22 +383,38 @@ def ensure_worktree(repo: Path, path: Path, branch: str | None, ref: str) -> Non
 
 
 def changed_files(worktree: Path, base: str) -> list[str]:
-    tracked = git(worktree, "diff", "--name-only", base).stdout.split()
+    tracked = git(worktree, "diff", "--name-only", "--no-renames", base).stdout.split()
     untracked = git(worktree, "ls-files", "--others", "--exclude-standard").stdout.split()
     return sorted(set(tracked + untracked))
 
 
-GENERATED = ("__pycache__/*", "*.pyc", ".pytest_cache/*", ".mypy_cache/*")
+GENERATED = ("__pycache__/*", "*/__pycache__/*", "*.pyc", ".pytest_cache/*", ".mypy_cache/*")
 
 
 def out_of_scope(files: list[str], allowed: list[str]) -> list[str]:
-    """Files that are not allowed. Generated caches are ignored; they are not authored changes."""
-    real = [f for f in files if not any(fnmatch.fnmatch(f, g) for g in GENERATED)]
-    return [f for f in real if not any(f == a or fnmatch.fnmatch(f, a) for a in allowed)]
+    """Every changed file must be listed exactly in allowed_files. No exemption by name.
+
+    Generated caches never reach this list: changed_files() only reports files that are
+    tracked or untracked and not ignored, and the repository's .gitignore excludes caches."""
+    return [f for f in files if f not in allowed]
+
+
+def ignored_authored(worktree: Path) -> list[str]:
+    """Ignored files a task created (for example a *.log excluded by .gitignore). Caches are not counted."""
+    out = git(worktree, "ls-files", "--others", "--ignored", "--exclude-standard").stdout.split()
+    return [f for f in out if not any(fnmatch.fnmatch(f, g) for g in GENERATED)]
 
 
 def worktree_dirty(worktree: Path) -> list[str]:
-    return [line for line in git(worktree, "status", "--porcelain").stdout.splitlines() if line.strip()]
+    """Any change a clean read-only reviewer must not leave: tracked, untracked, or ignored (not caches)."""
+    lines = [line for line in git(worktree, "status", "--porcelain", "--ignored").stdout.splitlines() if line.strip()]
+    kept = []
+    for line in lines:
+        path = line[3:].strip()
+        if line.startswith("!!") and any(fnmatch.fnmatch(path, g) for g in GENERATED):
+            continue
+        kept.append(line)
+    return kept
 
 
 def run_verify_in(worktree: Path, commands: list[str], log_dir: Path, label: str) -> tuple[bool, list[dict]]:

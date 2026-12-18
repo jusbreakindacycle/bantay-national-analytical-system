@@ -32,6 +32,23 @@ def _diff(worktree: Path, base: str, head: str) -> str:
     return out
 
 
+def _main_status(repo: Path) -> list[str]:
+    return sorted(al.git(repo, "status", "--porcelain").stdout.splitlines())
+
+
+def _outside_write(repo: Path, before: list[str], stage: str) -> dict | None:
+    """An agent may have written into the main checkout (its tools allow absolute paths). Detect it."""
+    after = _main_status(repo)
+    if after == before:
+        return None
+    changed = sorted(set(after) ^ set(before))
+    return {"outcome": "failed", "stage": stage, "reason": "an agent changed the main checkout outside its worktree",
+            "out_of_scope": [c[3:] for c in changed],
+            "findings": [{"severity": "critical", "summary": "write outside the task worktree",
+                          "reproduction": "git status in the main checkout", "files": [c[3:] for c in changed],
+                          "evidence": "runner main-checkout check"}]}
+
+
 def _expected(task_id: str, stage: str, role: str) -> dict:
     return {"role": role, "task": task_id, "stage": stage}
 
@@ -50,6 +67,7 @@ def run_pipeline(repo: Path, task: dict, base: str, runtime: Path, checkpoint_da
         return {"outcome": "failed", "stage": "setup", "reason": "task needs allowed_files and verify commands"}
 
     store = al.AttemptStore(runtime, tid)
+    main_before = _main_status(repo)
     spend = run_spend  # run-level spend function (all tasks in one continue run), or None for this task only
     impl_wt = runtime / "worktrees" / f"{tid}-impl"
     al.ensure_worktree(repo, impl_wt, branch=f"agent/{tid}", ref=base)
@@ -61,6 +79,9 @@ def run_pipeline(repo: Path, task: dict, base: str, runtime: Path, checkpoint_da
     an_prompt = al.build_prompt(repo, an_prof, task, "analysis", {})
     an = al.guarded_invoke(store, "analysis-1", repo, an_prof, an_prompt, impl_wt,
                            _expected(tid, "analysis", an_prof.role), al.input_digest(an_prompt), runtime / "raw", spend_fn=spend)
+    leak = _outside_write(repo, main_before, "analysis")
+    if leak:
+        return leak
     if an["status"] != "completed":
         return _unavailable("analysis", an)
     attempts.append("analysis-1")
@@ -78,6 +99,9 @@ def run_pipeline(repo: Path, task: dict, base: str, runtime: Path, checkpoint_da
                                      {"analysis": analysis, "findings": findings})
         imp = al.guarded_invoke(store, stage, repo, impl_prof, imp_prompt, impl_wt,
                                 _expected(tid, stage, impl_prof.role), al.input_digest(imp_prompt), runtime / "raw", spend_fn=spend)
+        leak = _outside_write(repo, main_before, stage)
+        if leak:
+            return leak
         if imp["status"] != "completed":
             return _unavailable(stage, imp)
         attempts.append(stage)
@@ -135,6 +159,9 @@ def run_pipeline(repo: Path, task: dict, base: str, runtime: Path, checkpoint_da
         qa_key = f"qa-{cycle}"
         qa = al.guarded_invoke(store, qa_key, repo, qa_prof, qa_prompt, qa_wt,
                                _expected(tid, "qa", qa_prof.role), al.input_digest(qa_prompt), runtime / "raw", spend_fn=spend)
+        leak = _outside_write(repo, main_before, qa_key)
+        if leak:
+            return leak
         if qa["status"] != "completed":
             return _unavailable(qa_key, qa)
         attempts.append(qa_key)

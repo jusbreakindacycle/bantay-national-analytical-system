@@ -706,7 +706,9 @@ def delegate_agent_task(repo: Path, task: dict, run_started: str) -> tuple[str, 
     if outcome["outcome"] == "failed":
         def mark_failed(d: dict) -> None:
             t = find_task(d, tid)
-            if t is not None and t["status"] in ("ready", "awaiting_agent") and unchanged(t):
+            # A failure is always recorded, even if the task was edited during the run: otherwise the
+            # task stays ready and the loop retries it against the edited definition.
+            if t is not None and t["status"] in ("ready", "awaiting_agent"):
                 t["status"] = "failed"
             d.setdefault("defects", []).append({"task": tid, "stage": outcome.get("stage"),
                                                 "reason": outcome.get("reason"),

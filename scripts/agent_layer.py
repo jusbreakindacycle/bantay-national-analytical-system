@@ -53,7 +53,7 @@ ROLE_DIR = Path(__file__).resolve().parents[1] / ".codex" / "agents"
 class RoleProfile:
     role: str
     definition: str           # file under .codex/agents
-    allowed_tools: tuple       # passed to the agent as its tool allow-list
+    allowed_tools: tuple       # the ONLY built-in tools the agent has (claude --tools); no shell for any role
     writes_code: bool          # may change files in its worktree
     timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS
     budget_usd: float = DEFAULT_PER_CALL_BUDGET
@@ -65,11 +65,11 @@ PROFILES = {
         ("Read", "Glob", "Grep"), writes_code=False),
     "implementation-engineer": RoleProfile(
         "implementation-engineer", "implementation-engineer.md",
-        ("Read", "Glob", "Grep", "Edit", "Write", "Bash(python3:*)", "Bash(git status:*)", "Bash(git diff:*)"),
+        ("Read", "Glob", "Grep", "Edit", "Write"),
         writes_code=True),
     "independent-context-qa-reviewer": RoleProfile(
         "independent-context-qa-reviewer", "independent-context-qa-reviewer.md",
-        ("Read", "Glob", "Grep", "Bash(python3:*)", "Bash(git status:*)", "Bash(git diff:*)"),
+        ("Read", "Glob", "Grep"),
         writes_code=False),
 }
 
@@ -188,7 +188,7 @@ def agent_command(prompt: str, profile: RoleProfile, budget_usd: float) -> list[
     binary = os.environ.get("BANTAY_AGENT_BIN", "claude")
     return [binary, "-p", prompt, "--output-format", "json", "--no-session-persistence",
             "--max-budget-usd", f"{budget_usd:.2f}",
-            "--allowedTools", *profile.allowed_tools,
+            "--tools", ",".join(profile.allowed_tools),  # verified: restricts what the agent has at all
             "--permission-mode", "acceptEdits"]
 
 

@@ -206,9 +206,10 @@ class CommandTests(unittest.TestCase):
         self.assertIn("--max-budget-usd", cmd)
         self.assertEqual(cmd[cmd.index("--max-budget-usd") + 1], "0.75")
         self.assertIn("--no-session-persistence", cmd)
-        allowed = cmd[cmd.index("--allowedTools") + 1:cmd.index("--permission-mode")]
-        self.assertNotIn("Edit", allowed)  # the analyst cannot edit
-        self.assertNotIn("Write", allowed)
+        tools = cmd[cmd.index("--tools") + 1].split(",")
+        self.assertNotIn("Edit", tools)  # the analyst cannot edit
+        self.assertNotIn("Write", tools)
+        self.assertNotIn("Bash", tools)  # no role has a shell; the runner runs verify commands itself
 
     def test_qa_profile_cannot_edit(self):
         prof = al.PROFILES["independent-context-qa-reviewer"]
@@ -561,7 +562,8 @@ class DelegationIntegrationTests(FakeBinMixin, unittest.TestCase):
     def test_checkpoint_tampered_during_pipeline_is_not_marked_done(self):  # finding 5
         self.mode("tamper_cp")
         code, out = self.go()
-        self.assertNotEqual(self.status(), "done", out)
+        self.assertEqual(self.status(), "failed", out)  # recorded as failed, not retried against the edit
+        self.assertEqual(out.count("FAILED in agent pipeline"), 1, out)  # no second pass in the same run
         data = json.loads((self.repo / "engineering" / "checkpoint.json").read_text())
         self.assertEqual(data["completed"], [])
 

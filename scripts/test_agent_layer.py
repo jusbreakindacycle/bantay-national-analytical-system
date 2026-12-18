@@ -1,0 +1,470 @@
+"""Tests for the agent execution layer (agent_layer.py, agent_pipeline.py).
+
+Two kinds of test here:
+- Orchestration tests use scripts/fake_agent.py, a CONTROLLED FAKE. They prove the
+  gates, scope checks, QA separation, resume and budget logic. They do not prove
+  real agent execution.
+- test_real_claude_* (in a separate class) call the real claude binary; they run only
+  when the environment variable BANTAY_REAL_AGENT_SMOKE=1 is set, because they use
+  the owner's account quota.
+
+Every test builds its own temporary git repository. Nothing touches the real checkpoint.
+"""
+import contextlib
+import io
+import json
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPTS = Path(__file__).resolve().parent
+ROOT = SCRIPTS.parent
+sys.path.insert(0, str(SCRIPTS))
+import agent_layer as al  # noqa: E402
+import agent_pipeline as ap  # noqa: E402
+
+ENV = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+       "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+VERIFY = ["python3 -c \"import pathlib, sys; sys.exit(0 if pathlib.Path('scripts/feature.py').exists() else 1)\""]
+UNSATISFIABLE = ["python3 -c \"import sys; sys.exit(0 if 'never_written_marker' in open('scripts/feature.py').read() else 1)\""]
+
+
+def make_fake_bin(tmp: Path) -> Path:
+    """A wrapper executable that runs the controlled fake agent, as BANTAY_AGENT_BIN."""
+    wrapper = tmp / "fake-claude"
+    wrapper.write_text(f"#!/bin/sh\nexec {sys.executable} -I {SCRIPTS / 'fake_agent.py'} \"$@\"\n")
+    wrapper.chmod(wrapper.stat().st_mode | stat.S_IEXEC)
+    return wrapper
+
+
+def make_agent_repo() -> Path:
+    """A temporary repository with the real role definitions copied in and one commit."""
+    repo = Path(tempfile.mkdtemp(prefix="agent-test-"))
+    (repo / ".codex" / "agents").mkdir(parents=True)
+    for src in (ROOT / ".codex" / "agents").glob("*.md"):
+        shutil.copy(src, repo / ".codex" / "agents" / src.name)
+    (repo / "scripts").mkdir()
+    (repo / ".gitignore").write_text("engineering/runtime/\n__pycache__/\n*.pyc\n.pytest_cache/\n")
+    (repo / "README.md").write_text("base\n")
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+    subprocess.run(["git", "commit", "-q", "-m", "base"], cwd=repo, check=True, env=ENV)
+    return repo
+
+
+def head(repo: Path) -> str:
+    return subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True,
+                          text=True).stdout.strip()
+
+
+def task(**kw):
+    base = {"id": "T-X", "title": "feature", "requirement": "provide scripts/feature.py",
+            "allowed_files": ["scripts/feature.py"], "verify": VERIFY, "limitations": ["fake only"],
+            "manual_steps": ["open the file"]}
+    base.update(kw)
+    return base
+
+
+class FakeBinMixin:
+    def setUp(self):
+        self.bindir = Path(tempfile.mkdtemp(prefix="fake-bin-"))
+        self.fake = make_fake_bin(self.bindir)
+        self.env_backup = {k: os.environ.get(k) for k in
+                           ("BANTAY_AGENT_BIN", "FAKE_AGENT_MODE", "FAKE_QA_STATE", "BANTAY_RUN_BUDGET_USD",
+                            "FAKE_IMPL_ATTEMPT")}
+        os.environ["BANTAY_AGENT_BIN"] = str(self.fake)
+        os.environ.pop("FAKE_IMPL_ATTEMPT", None)
+        os.environ["FAKE_QA_STATE"] = str(self.bindir / "qa-state")
+        os.environ.pop("BANTAY_RUN_BUDGET_USD", None)
+
+    def tearDown(self):
+        for k, v in self.env_backup.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+    def mode(self, name):
+        os.environ["FAKE_AGENT_MODE"] = name
+
+
+# ---------- envelope ----------
+
+class EnvelopeTests(unittest.TestCase):
+    EXPECTED = {"role": "requirements-analyst", "task": "T-X", "stage": "analysis"}
+
+    def block(self, **over):
+        env = {"role": "requirements-analyst", "task": "T-X", "stage": "analysis", "status": "PASS",
+               "files_changed": [], "commands_run": [], "findings": [], "summary": "ok"}
+        env.update(over)
+        return f"text\nBANTAY-RESULT-BEGIN\n{json.dumps(env)}\nBANTAY-RESULT-END"
+
+    def test_valid_envelope_accepted(self):
+        env, why = al.extract_envelope(self.block(), self.EXPECTED)
+        self.assertIsNotNone(env, why)
+
+    def test_missing_envelope_is_incomplete(self):
+        env, why = al.extract_envelope("I reviewed it, all good.", self.EXPECTED)
+        self.assertIsNone(env)
+        self.assertIn("no result envelope", why)
+
+    def test_invalid_json_rejected(self):
+        env, why = al.extract_envelope("BANTAY-RESULT-BEGIN\n{bad\nBANTAY-RESULT-END", self.EXPECTED)
+        self.assertIsNone(env)
+        self.assertIn("not valid JSON", why)
+
+    def test_wrong_task_or_stage_rejected(self):
+        env, why = al.extract_envelope(self.block(task="OTHER"), self.EXPECTED)
+        self.assertIsNone(env)
+        self.assertIn("task", why)
+        env, why = al.extract_envelope(self.block(stage="qa"), self.EXPECTED)
+        self.assertIsNone(env)
+
+    def test_bad_status_and_severity_rejected(self):
+        self.assertIsNone(al.extract_envelope(self.block(status="DONE"), self.EXPECTED)[0])
+        bad = self.block(status="FAIL", findings=[{"severity": "urgent", "summary": "x",
+                                                   "reproduction": "r"}])
+        self.assertIsNone(al.extract_envelope(bad, self.EXPECTED)[0])
+
+    def test_finding_without_reproduction_rejected(self):
+        bad = self.block(status="FAIL", findings=[{"severity": "important", "summary": "x", "reproduction": " "}])
+        env, why = al.extract_envelope(bad, self.EXPECTED)
+        self.assertIsNone(env)
+        self.assertIn("reproduction", why)
+
+
+# ---------- scope and worktree helpers ----------
+
+class ScopeTests(unittest.TestCase):
+    def test_out_of_scope_lists_only_authored_files(self):
+        files = ["scripts/feature.py", "README.md", "__pycache__/x.pyc", ".pytest_cache/v"]
+        self.assertEqual(al.out_of_scope(files, ["scripts/feature.py"]), ["README.md"])
+
+    def test_generated_files_are_not_violations(self):
+        self.assertEqual(al.out_of_scope(["scripts/sub/__pycache__/a.cpython-313.pyc"], []), [])
+
+
+class CommandTests(unittest.TestCase):
+    def test_command_carries_budget_and_role_tool_scope(self):
+        prof = al.PROFILES["requirements-analyst"]
+        cmd = al.agent_command("p", prof, 0.75)
+        self.assertIn("--max-budget-usd", cmd)
+        self.assertEqual(cmd[cmd.index("--max-budget-usd") + 1], "0.75")
+        self.assertIn("--no-session-persistence", cmd)
+        allowed = cmd[cmd.index("--allowedTools") + 1:cmd.index("--permission-mode")]
+        self.assertNotIn("Edit", allowed)  # the analyst cannot edit
+        self.assertNotIn("Write", allowed)
+
+    def test_qa_profile_cannot_edit(self):
+        prof = al.PROFILES["independent-context-qa-reviewer"]
+        self.assertFalse(prof.writes_code)
+        self.assertNotIn("Edit", prof.allowed_tools)
+        self.assertNotIn("Write", prof.allowed_tools)
+
+    def test_quota_message_classified_separately(self):
+        self.assertEqual(al.classify_outer({"is_error": True, "terminal_reason": "api_error",
+                                            "result": "You've hit your 5-hour limit · resets 3:50pm"}), "quota_limit")
+
+    def test_plain_error_classified_as_error(self):
+        self.assertEqual(al.classify_outer({"is_error": True, "result": "boom"}), "error")
+
+
+# ---------- invocation through the fake binary ----------
+
+class InvocationTests(FakeBinMixin, unittest.TestCase):
+    def invoke(self, mode, timeout=None):
+        repo = make_agent_repo()
+        self.mode(mode)
+        prof = al.PROFILES["requirements-analyst"]
+        if timeout is not None:
+            prof = al.RoleProfile(prof.role, prof.definition, prof.allowed_tools, prof.writes_code,
+                                  timeout_seconds=timeout)
+        prompt = al.build_prompt(repo, prof, task(), "analysis", {})
+        return al.invoke_agent(repo, prof, prompt, repo, {"role": prof.role, "task": "T-X", "stage": "analysis"},
+                               repo / "raw", 1.0)
+
+    def test_completed_when_envelope_valid(self):
+        res = self.invoke("happy")
+        self.assertEqual(res.status, "completed")
+        self.assertEqual(res.envelope["status"], "PASS")
+
+    def test_missing_envelope_is_incomplete_not_pass(self):
+        res = self.invoke("no_envelope")
+        self.assertEqual(res.status, "incomplete")
+        self.assertIsNone(res.envelope)
+
+    def test_quota_limit_reported_as_quota(self):
+        self.assertEqual(self.invoke("quota").status, "quota_limit")
+
+    def test_agent_error_reported(self):
+        self.assertEqual(self.invoke("error").status, "error")
+
+    def test_timeout_is_reported_and_does_not_hang(self):
+        os.environ["FAKE_AGENT_SLEEP"] = "30"
+        res = self.invoke("timeout", timeout=1)
+        self.assertEqual(res.status, "timeout")
+        os.environ.pop("FAKE_AGENT_SLEEP", None)
+
+    def test_missing_binary_is_a_hard_error(self):
+        os.environ["BANTAY_AGENT_BIN"] = "/nonexistent/agent-binary"
+        with self.assertRaises(al.AgentError):
+            self.invoke("happy")
+
+
+# ---------- persistence, resume, budget ----------
+
+class ResumeAndBudgetTests(FakeBinMixin, unittest.TestCase):
+    def test_completed_attempt_is_not_repeated_on_resume(self):
+        repo = make_agent_repo()
+        runtime = repo / "engineering" / "runtime"
+        store = al.AttemptStore(runtime, "T-X")
+        self.mode("happy")
+        prof = al.PROFILES["requirements-analyst"]
+        prompt = al.build_prompt(repo, prof, task(), "analysis", {})
+        digest = al.input_digest(prompt)
+        exp = {"role": prof.role, "task": "T-X", "stage": "analysis"}
+        first = al.guarded_invoke(store, "analysis-1", repo, prof, prompt, repo, exp, digest, runtime / "raw")
+        self.assertFalse(first["resumed"])
+        os.environ["BANTAY_AGENT_BIN"] = "/nonexistent/binary"  # if it ran again, this would fail
+        again = al.guarded_invoke(store, "analysis-1", repo, prof, prompt, repo, exp, digest, runtime / "raw")
+        self.assertTrue(again["resumed"])
+        self.assertEqual(again["status"], "completed")
+
+    def test_changed_input_is_not_treated_as_resume(self):
+        repo = make_agent_repo()
+        runtime = repo / "engineering" / "runtime"
+        store = al.AttemptStore(runtime, "T-X")
+        self.mode("happy")
+        prof = al.PROFILES["requirements-analyst"]
+        exp = {"role": prof.role, "task": "T-X", "stage": "analysis"}
+        p1 = al.build_prompt(repo, prof, task(), "analysis", {})
+        al.guarded_invoke(store, "analysis-1", repo, prof, p1, repo, exp, al.input_digest(p1), runtime / "raw")
+        p2 = al.build_prompt(repo, prof, task(requirement="changed"), "analysis", {})
+        res = al.guarded_invoke(store, "analysis-1", repo, prof, p2, repo, exp, al.input_digest(p2), runtime / "raw")
+        self.assertFalse(res["resumed"])
+
+    def test_run_budget_refuses_before_invoking(self):
+        repo = make_agent_repo()
+        runtime = repo / "engineering" / "runtime"
+        store = al.AttemptStore(runtime, "T-X")
+        os.environ["BANTAY_RUN_BUDGET_USD"] = "0.50"  # per-call budget is 1.00
+        prof = al.PROFILES["requirements-analyst"]
+        os.environ["BANTAY_AGENT_BIN"] = "/nonexistent/binary"
+        with self.assertRaises(al.BudgetExceeded):
+            al.guarded_invoke(store, "analysis-1", repo, prof, "p", repo,
+                              {"role": prof.role, "task": "T-X", "stage": "analysis"}, "d", runtime / "raw")
+
+    def test_spent_budget_is_summed_from_attempts(self):
+        repo = make_agent_repo()
+        runtime = repo / "engineering" / "runtime"
+        store = al.AttemptStore(runtime, "T-X")
+        store.write("a", {"status": "completed", "cost_usd": 0.4})
+        store.write("b", {"status": "error", "cost_usd": 0.1})
+        self.assertAlmostEqual(store.spent(), 0.5)
+
+
+# ---------- the pipeline ----------
+
+class PipelineTests(FakeBinMixin, unittest.TestCase):
+    def setUp(self):
+        super().setUp()
+        self.repo = make_agent_repo()
+        self.base = head(self.repo)
+        self.runtime = self.repo / "engineering" / "runtime"
+
+    def run_pipeline(self, t=None):
+        return ap.run_pipeline(self.repo, t or task(), self.base, self.runtime, {})
+
+    def test_happy_path_is_done_with_separate_qa_worktree(self):
+        self.mode("happy")
+        out = self.run_pipeline()
+        self.assertEqual(out["outcome"], "done", out)
+        self.assertIn("analysis-1", out["attempts"])
+        self.assertIn("implementation", out["attempts"])
+        self.assertIn("qa-1", out["attempts"])
+        impl = self.runtime / "worktrees" / "T-X-impl"
+        qa = self.runtime / "worktrees" / "T-X-qa-1"
+        self.assertNotEqual(impl.resolve(), qa.resolve())  # QA never shares the implementer's tree
+        self.assertEqual(al.worktree_dirty(qa), [])
+        self.assertTrue((impl / "scripts" / "feature.py").exists())
+
+    def test_attempts_are_persisted_as_files(self):
+        self.mode("happy")
+        self.run_pipeline()
+        records = [json.loads(p.read_text()) for p in (self.runtime / "attempts" / "T-X").glob("*.json")]
+        self.assertTrue(records)
+        self.assertTrue(all(r["status"] == "completed" for r in records))
+
+    def test_scope_violation_stops_before_qa(self):
+        self.mode("bad_scope")
+        out = self.run_pipeline()
+        self.assertEqual(out["outcome"], "failed")
+        self.assertIn("outside_scope.txt", out["out_of_scope"])
+        self.assertFalse((self.runtime / "attempts" / "T-X" / "qa-1.json").exists())
+
+    def test_qa_that_modifies_its_tree_fails_the_gate(self):
+        self.mode("qa_dirty")
+        out = self.run_pipeline()
+        self.assertEqual(out["outcome"], "failed")
+        self.assertIn("QA modified", out["reason"])
+
+    def test_defect_found_by_qa_is_corrected_then_passes(self):
+        self.mode("qa_fail_once")
+        out = self.run_pipeline()
+        self.assertEqual(out["outcome"], "done", out)
+        self.assertIn("correction-1", out["attempts"])
+        self.assertIn("qa-2", out["attempts"])
+        self.assertEqual(out["cycles"], 2)
+
+    def test_correction_limit_stops_a_permanent_defect(self):
+        self.mode("qa_always_fail")
+        out = self.run_pipeline()
+        self.assertEqual(out["outcome"], "failed")
+        self.assertIn("correction limit", out["reason"])
+        attempts = sorted(p.stem for p in (self.runtime / "attempts" / "T-X").glob("qa-*.json"))
+        self.assertEqual(len(attempts), al.MAX_CORRECTION_CYCLES + 1)
+
+    def test_runner_verify_overrides_agent_pass_claim(self):
+        self.mode("happy")
+        out = self.run_pipeline(task(verify=UNSATISFIABLE))
+        self.assertEqual(out["outcome"], "failed")  # the fake claimed PASS; the runner's check failed
+        self.assertNotIn("qa-1", out.get("attempts", []))
+
+    def test_quota_is_unavailable_not_failed(self):
+        self.mode("quota")
+        out = self.run_pipeline()
+        self.assertEqual(out["outcome"], "unavailable")
+        self.assertEqual(out["stage"], "analysis")
+
+    def test_incomplete_analysis_output_is_unavailable(self):
+        # no_envelope makes every role omit the envelope; the pipeline stops at the first stage
+        self.mode("no_envelope")
+        out = self.run_pipeline()
+        self.assertEqual(out["outcome"], "unavailable")
+        self.assertIn("no result envelope", out["reason"])
+
+    def test_task_without_scope_or_verify_is_refused(self):
+        out = self.run_pipeline(task(allowed_files=[]))
+        self.assertEqual(out["outcome"], "failed")
+
+    def test_stale_detached_qa_worktree_is_replaced(self):
+        path = self.runtime / "worktrees" / "stale"
+        al.ensure_worktree(self.repo, path, branch=None, ref=self.base)
+        (self.repo / "README.md").write_text("new\n")
+        subprocess.run(["git", "-C", str(self.repo), "commit", "-qam", "next"], check=True, env=ENV)
+        new = head(self.repo)
+        al.ensure_worktree(self.repo, path, branch=None, ref=new)
+        self.assertEqual(subprocess.run(["git", "-C", str(path), "rev-parse", "HEAD"], capture_output=True,
+                                        text=True).stdout.strip(), new)
+
+
+class RecordTests(unittest.TestCase):
+    def test_qa_record_states_environment_and_no_independence(self):
+        cp = {"agentic_qa": []}
+        outcome = {"head": "a" * 40, "attempts": ["qa-1"], "qa_envelope": {"summary": "fine"}}
+        entry = ap.write_qa_record(cp, "T-X", outcome, ["cmd"])
+        self.assertFalse(entry["independence_claimed"])
+        self.assertIn("same model family", entry["environment"])
+        self.assertEqual(entry["reviewer_context"], "separate-context")
+
+    def test_human_package_never_claims_approval(self):
+        outcome = {"head": "b" * 40, "impl_files": ["scripts/feature.py"], "attempts": ["implementation"], "cycles": 1}
+        text = ap.human_qa_package(task(), outcome, {"id": "QA-01", "result": "PASS",
+                                                     "environment": "x", "limitations": []})
+        self.assertIn("Not yet given", text)
+        self.assertIn("Independence claimed: no", text)
+
+
+class DelegationIntegrationTests(FakeBinMixin, unittest.TestCase):
+    """The runner's continue loop delegates an agent task, applies the outcome, and stops correctly."""
+
+    def setUp(self):
+        super().setUp()
+        import engineering_orchestrator as orch
+        self.orch = orch
+        self.repo = make_agent_repo()
+        (self.repo / "engineering").mkdir()
+        cp = {"schema_version": 1, "updated_utc": "2026-12-18T00:00:00Z", "canonical_main_sha": "c" * 64,
+              "mode": "synthetic-only", "milestone": "test", "active_task": None, "next_eligible_task": "T-X",
+              "completed": [], "blocked": [], "owner_decisions": [], "branches_and_prs": [], "test_results": [],
+              "agentic_qa": [], "authorization_record": [], "defects": [],
+              "tasks": [{"id": "T-X", "title": "feature", "requirement": "provide scripts/feature.py",
+                         "requires": [], "status": "ready", "authority": "executable", "completion": "agent",
+                         "allowed_files": ["scripts/feature.py"], "verify": VERIFY,
+                         "limitations": ["fake only"], "manual_steps": ["open it"]}]}
+        (self.repo / "engineering" / "checkpoint.json").write_text(json.dumps(cp, indent=2))
+        subprocess.run(["git", "add", "-A"], cwd=self.repo, check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "checkpoint"], cwd=self.repo, check=True, env=ENV)
+        os.environ.pop("BANTAY_DELEGATE", None)
+
+    def go(self):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            code = self.orch.main(["--repo", str(self.repo), "continue"])
+        return code, buf.getvalue()
+
+    def status(self):
+        return json.loads((self.repo / "engineering" / "checkpoint.json").read_text())["tasks"][0]["status"]
+
+    def test_delegated_task_is_done_with_records_and_package(self):
+        self.mode("happy")
+        code, out = self.go()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.status(), "done")
+        data = json.loads((self.repo / "engineering" / "checkpoint.json").read_text())
+        self.assertEqual(data["agentic_qa"][-1]["result"], "PASS")
+        self.assertFalse(data["agentic_qa"][-1]["independence_claimed"])
+        pkg = self.repo / "engineering" / "runtime" / "human-qa" / "T-X.md"
+        self.assertIn("Not yet given", pkg.read_text())
+
+    def test_bad_scope_fails_the_task_and_records_defect(self):
+        self.mode("bad_scope")
+        code, out = self.go()
+        self.assertEqual(code, self.orch.EXIT_FAIL, out)
+        self.assertEqual(self.status(), "failed")
+        data = json.loads((self.repo / "engineering" / "checkpoint.json").read_text())
+        self.assertTrue(any(d.get("task") == "T-X" for d in data["defects"]))
+
+    def test_quota_leaves_task_waiting_not_failed(self):
+        self.mode("quota")
+        code, out = self.go()
+        self.assertEqual(code, self.orch.EXIT_REFUSED, out)
+        self.assertEqual(self.status(), "ready")
+        self.assertIn("agent unavailable", out)
+
+    def test_run_budget_stops_the_run_without_failing_the_task(self):
+        self.mode("happy")
+        os.environ["BANTAY_RUN_BUDGET_USD"] = "0.10"  # below the per-call budget of 1.00
+        code, out = self.go()
+        self.assertEqual(code, self.orch.EXIT_REFUSED, out)
+        self.assertIn("run budget", out)
+        self.assertEqual(self.status(), "ready")
+
+    def test_delegation_can_be_switched_off(self):
+        os.environ["BANTAY_DELEGATE"] = "0"
+        code, out = self.go()
+        self.assertIn("delegation required", out)
+        self.assertEqual(self.status(), "awaiting_agent")
+        os.environ.pop("BANTAY_DELEGATE", None)
+
+
+class RealAgentSmokeTests(unittest.TestCase):
+    """Calls the real claude binary. Runs only when BANTAY_REAL_AGENT_SMOKE=1 (uses account quota)."""
+
+    @unittest.skipUnless(os.environ.get("BANTAY_REAL_AGENT_SMOKE") == "1", "real agent smoke not authorised for this run")
+    def test_real_claude_returns_structured_result(self):
+        proc = subprocess.run(["claude", "-p", "Reply with exactly: SMOKE-OK", "--output-format", "json",
+                               "--no-session-persistence", "--max-budget-usd", "0.25"],
+                              capture_output=True, text=True, timeout=240)
+        data = json.loads(proc.stdout)
+        self.assertFalse(data.get("is_error"), data.get("result"))
+        self.assertEqual(data.get("result", "").strip(), "SMOKE-OK")
+
+
+if __name__ == "__main__":
+    unittest.main()

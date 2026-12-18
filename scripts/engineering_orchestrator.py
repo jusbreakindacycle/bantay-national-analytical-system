@@ -584,6 +584,28 @@ def continue_locked(repo: Path) -> int:
             break
         processed += 1
         tid = task["id"]
+        if task["completion"] == "agent" and delegation_enabled():
+            try:
+                kind, info = delegate_agent_task(repo, task)
+            except AgentStopped as exc:
+                journal(repo, {"event": "delegation_stopped", "task": tid, "reason": str(exc)})
+                print(f"{tid}: delegation stopped: {exc}. The task stays waiting; resume after the limit clears.")
+                exit_code = EXIT_REFUSED
+                break
+            if kind == "done":
+                journal(repo, {"event": "agent_task_done", "task": tid, "head": info["head"]})
+                print(f"{tid}: done by agent pipeline at {info['head'][:12]} (human QA pending). Package: {info['package']}")
+            elif kind == "failed":
+                journal(repo, {"event": "agent_task_failed", "task": tid, "reason": info["reason"]})
+                print(f"{tid}: FAILED in agent pipeline: {info['reason']}")
+                exit_code = EXIT_FAIL
+            else:
+                journal(repo, {"event": "agent_task_unavailable", "task": tid, "reason": info["reason"]})
+                print(f"{tid}: agent unavailable at {info['stage']}: {info['reason']}")
+                exit_code = EXIT_REFUSED
+                break
+            continue
+
         if task["completion"] == "agent":
             spec = write_agent_spec(repo, task)
 
@@ -642,6 +664,71 @@ def continue_locked(repo: Path) -> int:
         print(f"Run limit of {MAX_TASKS_PER_RUN} tasks reached; resume to continue.")
     journal(repo, {"event": "run_finished", "tasks_processed": processed, "exit": exit_code})
     return exit_code
+
+
+class AgentStopped(Exception):
+    """The run must stop: the run budget is spent or the agent layer cannot run."""
+
+
+def delegation_enabled() -> bool:
+    return os.environ.get("BANTAY_DELEGATE", "1") != "0"
+
+
+def delegate_agent_task(repo: Path, task: dict) -> tuple[str, dict]:
+    """Run the agent pipeline for one task and apply its outcome to the checkpoint.
+
+    Returns ("done" | "failed" | "unavailable", info). Raises AgentStopped when the run must end."""
+    import agent_layer as al
+    import agent_pipeline as ap
+
+    tid = task["id"]
+    base = git(repo, "rev-parse", "HEAD").stdout.strip()
+    if not base:
+        raise AgentStopped("repository has no commit")
+    try:
+        outcome = ap.run_pipeline(repo, task, base, runtime_dir(repo), {})
+    except al.BudgetExceeded as exc:
+        raise AgentStopped(f"run budget reached: {exc}") from exc
+    except al.AgentError as exc:
+        raise AgentStopped(f"agent layer cannot run: {exc}") from exc
+
+    if outcome["outcome"] == "unavailable":
+        return "unavailable", outcome
+
+    if outcome["outcome"] == "failed":
+        def mark_failed(d: dict) -> None:
+            t = find_task(d, tid)
+            if t is not None and t["status"] in ("ready", "awaiting_agent"):
+                t["status"] = "failed"
+            d.setdefault("defects", []).append({"task": tid, "stage": outcome.get("stage"),
+                                                "reason": outcome.get("reason"),
+                                                "findings": outcome.get("findings", []),
+                                                "detected_utc": utc_now()})
+        update_checkpoint(repo, mark_failed)
+        return "failed", {"reason": f"{outcome.get('stage')}: {outcome.get('reason')}"}
+
+    # done: QA record, completed record, human-QA package (human confirmation still pending)
+    def mark_done(d: dict) -> dict:
+        t = find_task(d, tid)
+        if t is None or t["status"] not in ("ready", "awaiting_agent"):
+            return {}
+        qa_entry = ap.write_qa_record(d, tid, outcome, task.get("verify", []))
+        t["status"] = "done"
+        d.setdefault("completed", []).append({
+            "id": tid, "summary": task.get("title", ""),
+            "evidence": f"agent pipeline: commit {outcome['head'][:12]}; {qa_entry['id']} PASS; "
+                        f"attempts {', '.join(outcome['attempts'])}",
+            "logs": f"engineering/runtime/attempts/{tid}"})
+        return qa_entry
+
+    qa_entry = update_checkpoint(repo, mark_done)
+    if not qa_entry:
+        return "unavailable", {"stage": "checkpoint", "reason": "task changed while the pipeline ran"}
+    out_dir = runtime_dir(repo) / "human-qa"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    package = out_dir / f"{tid}.md"
+    package.write_text(ap.human_qa_package(task, outcome, qa_entry), encoding="utf-8")
+    return "done", {"head": outcome["head"], "package": str(package)}
 
 
 def cmd_pause_stop(repo: Path, args: argparse.Namespace) -> int:

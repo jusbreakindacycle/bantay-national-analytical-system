@@ -180,6 +180,17 @@ class ScopeTests(unittest.TestCase):
         (repo / "x.pyc").write_text("authored outside a cache directory")
         self.assertEqual(al.ignored_authored(repo), ["x.pyc"])
 
+    def test_real_python_cache_is_not_a_reviewer_change(self):  # re-verification: no false positive
+        repo = make_agent_repo()
+        (repo / "scripts" / "__pycache__").mkdir()
+        (repo / "scripts" / "__pycache__" / "feature.cpython-313.pyc").write_text("cache")
+        self.assertEqual(al.worktree_dirty(repo), [])
+
+    def test_ignored_pyc_at_root_is_a_reviewer_change(self):
+        repo = make_agent_repo()
+        (repo / "x.pyc").write_text("authored")
+        self.assertTrue(al.worktree_dirty(repo))
+
     def test_ignored_caches_are_not_authored_writes(self):
         repo = make_agent_repo()
         (repo / "scripts" / "__pycache__").mkdir()

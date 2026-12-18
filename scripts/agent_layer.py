@@ -407,15 +407,14 @@ def ignored_authored(worktree: Path) -> list[str]:
 
 
 def worktree_dirty(worktree: Path) -> list[str]:
-    """Any change a clean read-only reviewer must not leave: tracked, untracked, or ignored (not caches)."""
-    lines = [line for line in git(worktree, "status", "--porcelain", "--ignored").stdout.splitlines() if line.strip()]
-    kept = []
-    for line in lines:
-        path = line[3:].strip()
-        if line.startswith("!!") and any(fnmatch.fnmatch(path, g) for g in GENERATED):
-            continue
-        kept.append(line)
-    return kept
+    """Any change a clean read-only reviewer must not leave: tracked, untracked, or ignored files.
+
+    Ignored files are listed one by one (ls-files), not by directory (status would report a directory
+    such as "__pycache__/"). Python's own caches are excepted; anything else ignored is a change."""
+    lines = [line for line in git(worktree, "status", "--porcelain").stdout.splitlines() if line.strip()]
+    ignored = git(worktree, "ls-files", "--others", "--ignored", "--exclude-standard").stdout.split()
+    lines += [f"!! {f}" for f in ignored if not any(fnmatch.fnmatch(f, g) for g in GENERATED)]
+    return lines
 
 
 def run_verify_in(worktree: Path, commands: list[str], log_dir: Path, label: str) -> tuple[bool, list[dict]]:

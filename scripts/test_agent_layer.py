@@ -175,6 +175,11 @@ class ScopeTests(unittest.TestCase):
     def test_nested_path_is_not_admitted_by_a_listed_name(self):  # finding 10: exact names only
         self.assertEqual(al.out_of_scope(["scripts/sub/feature.py"], ["scripts/feature.py"]), ["scripts/sub/feature.py"])
 
+    def test_ignored_pyc_outside_pycache_is_authored(self):  # finding 1 and 6: no name-based exemption
+        repo = make_agent_repo()
+        (repo / "x.pyc").write_text("authored outside a cache directory")
+        self.assertEqual(al.ignored_authored(repo), ["x.pyc"])
+
     def test_ignored_caches_are_not_authored_writes(self):
         repo = make_agent_repo()
         (repo / "scripts" / "__pycache__").mkdir()

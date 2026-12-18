@@ -388,7 +388,8 @@ def changed_files(worktree: Path, base: str) -> list[str]:
     return sorted(set(tracked + untracked))
 
 
-GENERATED = ("__pycache__/*", "*/__pycache__/*", "*.pyc", ".pytest_cache/*", ".mypy_cache/*")
+# Python writes caches only inside __pycache__ directories. A *.pyc anywhere else is an authored file.
+GENERATED = ("__pycache__/*.pyc", "*/__pycache__/*.pyc", ".pytest_cache/*", ".mypy_cache/*")
 
 
 def out_of_scope(files: list[str], allowed: list[str]) -> list[str]:

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_utc": "2026-12-19T05:36:05Z",
+  "updated_utc": "2026-12-19T05:44:58Z",
   "canonical_main_sha": "924d81b4d2c637152e39b54c9022eb79b964f2708c6a7f4c953d975453d3f24d",
   "mode": "synthetic-only",
   "milestone": "E2 - persistent orchestration installed and demonstrated end-to-end on a synthetic CI task; owner review pending",
@@ -840,6 +840,20 @@
       "reason": "Runner hung when a detached grandchild held the output pipe after a kill (found by mutation testing before commit). Corrected: bounded wait (commit f67281c).",
       "findings": [],
       "detected_utc": "2026-12-19T05:36:05Z"
+    },
+    {
+      "task": "T-13",
+      "stage": "security",
+      "reason": "Gate bypass: a BANTAY_AGENT_BIN pointing at the real claude binary skipped the isolation gate. Corrected in ba18d18: an override counts as a fake only with BANTAY_FAKE_AGENT=1; containment cannot be disabled for real agents.",
+      "findings": [],
+      "detected_utc": "2026-12-19T05:44:58Z"
+    },
+    {
+      "task": "T-13",
+      "stage": "ci",
+      "reason": "Unit-test step failed on the GitHub Ubuntu runner: unshare cannot write uid_map there, so all fake-agent tests failed closed (5 failures, 32 errors). Corrected in ba18d18: fake-agent tests run without the wrapper; containment tests skip with a stated reason. CI on ba18d18: success.",
+      "findings": [],
+      "detected_utc": "2026-12-19T05:44:58Z"
     }
   ]
 }

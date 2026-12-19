@@ -78,9 +78,12 @@ class FakeBinMixin:
         self.bindir = Path(tempfile.mkdtemp(prefix="fake-bin-"))
         self.fake = make_fake_bin(self.bindir)
         self.env_backup = {k: os.environ.get(k) for k in
-                           ("BANTAY_AGENT_BIN", "BANTAY_ISOLATION_VERIFIED", "FAKE_AGENT_MODE", "FAKE_QA_STATE", "BANTAY_RUN_BUDGET_USD",
+                           ("BANTAY_AGENT_BIN", "BANTAY_ISOLATION_VERIFIED", "BANTAY_FAKE_AGENT", "BANTAY_TREE_WRAPPER",
+                            "FAKE_AGENT_MODE", "FAKE_QA_STATE", "BANTAY_RUN_BUDGET_USD",
                             "FAKE_IMPL_ATTEMPT")}
         os.environ["BANTAY_AGENT_BIN"] = str(self.fake)
+        os.environ["BANTAY_FAKE_AGENT"] = "1"  # a controlled fake, not a real agent
+        os.environ["BANTAY_TREE_WRAPPER"] = "none"  # fakes run without the process-tree wrapper (CI-safe)
         os.environ.pop("FAKE_IMPL_ATTEMPT", None)
         os.environ["FAKE_QA_STATE"] = str(self.bindir / "qa-state")
         os.environ.pop("BANTAY_RUN_BUDGET_USD", None)
@@ -605,7 +608,8 @@ class FailClosedIsolationTests(unittest.TestCase):
     """The real claude binary must be refused unless the isolation flag is set. Fake agents are unaffected."""
 
     def setUp(self):
-        self.saved = {k: os.environ.pop(k, None) for k in ("BANTAY_AGENT_BIN", "BANTAY_ISOLATION_VERIFIED")}
+        self.saved = {k: os.environ.pop(k, None) for k in ("BANTAY_AGENT_BIN", "BANTAY_ISOLATION_VERIFIED",
+                                                            "BANTAY_FAKE_AGENT", "BANTAY_TREE_WRAPPER")}
 
     def tearDown(self):
         for k, v in self.saved.items():
@@ -629,7 +633,21 @@ class FailClosedIsolationTests(unittest.TestCase):
     def test_fake_agent_binary_needs_no_isolation_flag(self):
         from agent_layer import agent_command, PROFILES
         os.environ["BANTAY_AGENT_BIN"] = "/bin/true"
+        os.environ["BANTAY_FAKE_AGENT"] = "1"
         self.assertEqual(agent_command("p", PROFILES["requirements-analyst"], 1.0)[0], "/bin/true")
+
+    def test_custom_binary_without_fake_marker_is_treated_as_real(self):  # closes the gate bypass
+        from agent_layer import AgentError, agent_command, PROFILES
+        os.environ["BANTAY_AGENT_BIN"] = "/usr/local/bin/claude"  # a real binary under another name
+        with self.assertRaises(AgentError):
+            agent_command("p", PROFILES["requirements-analyst"], 1.0)
+
+    def test_containment_cannot_be_disabled_for_real_agents(self):
+        from agent_layer import AgentError, tree_wrapper
+        os.environ["BANTAY_TREE_WRAPPER"] = "none"
+        os.environ["BANTAY_AGENT_BIN"] = "/usr/local/bin/claude"
+        with self.assertRaises(AgentError):
+            tree_wrapper()
 
 
 class ScopeBaseTests(unittest.TestCase):
@@ -695,6 +713,10 @@ def _wait_gone(timeout=10.0) -> bool:
     return False
 
 
+def wrapper_available_here() -> bool:
+    return al.wrapper_available()
+
+
 class ReliabilityTests(FakeBinMixin, unittest.TestCase):
     """Timeouts, process trees, unknown cost, interruption and stale attempts. Fake agents only: this is
     orchestration and process-containment evidence, not evidence of real agent execution or isolation."""
@@ -724,7 +746,9 @@ class ReliabilityTests(FakeBinMixin, unittest.TestCase):
                               repo / "raw", budget)
         return res, prof, repo
 
+    @unittest.skipUnless(wrapper_available_here(), "process-tree wrapper (unshare) cannot start here; containment tests need it")
     def test_timeout_kills_every_descendant(self):  # B
+        os.environ["BANTAY_TREE_WRAPPER"] = "auto"  # real containment, not the fake-only bypass
         res, _, _ = self.run_mode("timeout_child")
         self.assertEqual(res.status, "timeout")
         self.assertTrue(_wait_gone(), "a grandchild survived the agent timeout")
@@ -752,7 +776,9 @@ class ReliabilityTests(FakeBinMixin, unittest.TestCase):
         self.assertFalse(res.cost_known)
         self.assertEqual(res.cost_usd, 1.0)
 
+    @unittest.skipUnless(wrapper_available_here(), "process-tree wrapper (unshare) cannot start here; containment tests need it")
     def test_runner_sigkill_takes_the_agent_tree_down(self):  # C: runner termination
+        os.environ["BANTAY_TREE_WRAPPER"] = "auto"
         self.mode("timeout_child")
         code = ("import sys, pathlib; sys.path.insert(0, %r); import agent_layer as al; "
                 "al.run_tree([%r, '-p', 'x'], pathlib.Path('.'), 120)") % (str(SCRIPTS), str(self.fake))

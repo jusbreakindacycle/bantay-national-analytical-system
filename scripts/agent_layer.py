@@ -187,9 +187,18 @@ def extract_envelope(text: str, expected: dict) -> tuple[dict | None, str]:
 
 # ---------- invocation ----------
 
+def is_fake_agent() -> bool:
+    """Only an explicit BANTAY_FAKE_AGENT=1 marks a binary override as a controlled fake. Any other
+    override is treated as a real agent, so it cannot be used to skip the isolation gate."""
+    return os.environ.get("BANTAY_FAKE_AGENT") == "1"
+
+
 def agent_command(prompt: str, profile: RoleProfile, budget_usd: float) -> list[str]:
-    binary = os.environ.get("BANTAY_AGENT_BIN")
-    if binary is None:
+    if is_fake_agent():
+        binary = os.environ.get("BANTAY_AGENT_BIN")
+        if not binary:
+            raise AgentError("BANTAY_FAKE_AGENT=1 requires BANTAY_AGENT_BIN")
+    else:
         # Fail closed: the real Claude process runs with the owner's account. Until a probe inside a
         # verified execution boundary exists (attachment b652adb5 §2), it is refused. Setting the flag
         # is a self-declaration by the operator, not an enforced control.
@@ -226,8 +235,31 @@ class AgentResult:
 
 # Root gets a plain PID namespace. An unprivileged user (e.g. a CI runner) needs its own user namespace,
 # which maps it to uid 0 inside. Neither is an isolation boundary; both only contain the process tree.
-TREE_WRAPPER = (("unshare", "--pid", "--fork", "--kill-child") if os.geteuid() == 0
-                else ("unshare", "--user", "--map-root-user", "--pid", "--fork", "--kill-child"))
+def _auto_wrapper() -> tuple:
+    if os.geteuid() == 0:
+        return ("unshare", "--pid", "--fork", "--kill-child")
+    return ("unshare", "--user", "--map-root-user", "--pid", "--fork", "--kill-child")
+
+
+def tree_wrapper() -> tuple:
+    """The process-tree wrapper. BANTAY_TREE_WRAPPER=none removes it, and only for controlled fake agents."""
+    mode = os.environ.get("BANTAY_TREE_WRAPPER", "auto")
+    if mode == "none":
+        if not is_fake_agent():
+            raise AgentError("process-tree containment cannot be disabled for real agents")
+        return ()
+    if mode != "auto":
+        raise AgentError(f"unknown BANTAY_TREE_WRAPPER value: {mode}")
+    return _auto_wrapper()
+
+
+def wrapper_available() -> bool:
+    """True if the process-tree wrapper can start here. Used by tests that need real containment."""
+    try:
+        _check_tree_wrapper(_auto_wrapper())
+        return True
+    except AgentError:
+        return False
 
 
 def _die_with_runner() -> None:
@@ -235,10 +267,10 @@ def _die_with_runner() -> None:
     ctypes.CDLL("libc.so.6", use_errno=True).prctl(1, signal.SIGKILL)
 
 
-def _check_tree_wrapper() -> None:
+def _check_tree_wrapper(wrapper: tuple) -> None:
     """Refuse before any model call if the process-tree wrapper cannot start. Costs nothing."""
     try:
-        probe = subprocess.run([*TREE_WRAPPER, "true"], capture_output=True, text=True, timeout=20,
+        probe = subprocess.run([*wrapper, "true"], capture_output=True, text=True, timeout=20,
                                preexec_fn=_die_with_runner)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise AgentError(f"process-tree wrapper unavailable: {exc}") from exc
@@ -261,8 +293,10 @@ def run_tree(cmd: list[str], cwd: Path, timeout: float) -> tuple[int | None, str
     ones that detached. If the runner dies, the wrapper dies too. On timeout or interruption the whole
     tree is killed and any partial output is kept. This is process containment, NOT an isolation
     boundary: the agent can still reach host files and the network."""
-    _check_tree_wrapper()
-    proc = subprocess.Popen([*TREE_WRAPPER, *cmd], cwd=str(cwd), stdout=subprocess.PIPE,
+    wrapper = tree_wrapper()
+    if wrapper:
+        _check_tree_wrapper(wrapper)
+    proc = subprocess.Popen([*wrapper, *cmd], cwd=str(cwd), stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE, text=True, start_new_session=True,
                             preexec_fn=_die_with_runner)
     try:

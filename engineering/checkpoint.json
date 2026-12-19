@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_utc": "2026-12-19T05:08:08Z",
+  "updated_utc": "2026-12-19T05:36:05Z",
   "canonical_main_sha": "924d81b4d2c637152e39b54c9022eb79b964f2708c6a7f4c953d975453d3f24d",
   "mode": "synthetic-only",
   "milestone": "E2 - persistent orchestration installed and demonstrated end-to-end on a synthetic CI task; owner review pending",
@@ -805,6 +805,41 @@
       "reason": "RUNNER DEFECT, not a product defect: scope was diffed against the current base, so commits made after the agent branch was created looked out of scope. Fixed in commit 864328e (scope uses the branch merge-base). Task reset to ready; the original failure record above is kept.",
       "findings": [],
       "detected_utc": "2026-12-19T05:06:33Z"
+    },
+    {
+      "task": "T-13",
+      "stage": "runner",
+      "reason": "Agent tree not contained: a timed-out or interrupted agent's child processes could survive. Corrected: agent runs in its own PID namespace (commit f67281c); timeout and runner death both kill the tree (tested with fake agents).",
+      "findings": [],
+      "detected_utc": "2026-12-19T05:36:05Z"
+    },
+    {
+      "task": "T-13",
+      "stage": "runner",
+      "reason": "Unknown cost recorded as zero: timeouts, malformed output and answers without a cost were charged nothing. Corrected: full reservation kept (commit f67281c).",
+      "findings": [],
+      "detected_utc": "2026-12-19T05:36:05Z"
+    },
+    {
+      "task": "T-13",
+      "stage": "runner",
+      "reason": "Stale running attempt silently overwritten after a runner crash, erasing its reservation. Corrected: archived with its reservation still counted (commit f67281c).",
+      "findings": [],
+      "detected_utc": "2026-12-19T05:36:05Z"
+    },
+    {
+      "task": "T-13",
+      "stage": "runner",
+      "reason": "Refused call left a running reservation. Corrected in adb9ac5 and covered by tests.",
+      "findings": [],
+      "detected_utc": "2026-12-19T05:36:05Z"
+    },
+    {
+      "task": "T-13",
+      "stage": "runner",
+      "reason": "Runner hung when a detached grandchild held the output pipe after a kill (found by mutation testing before commit). Corrected: bounded wait (commit f67281c).",
+      "findings": [],
+      "detected_utc": "2026-12-19T05:36:05Z"
     }
   ]
 }

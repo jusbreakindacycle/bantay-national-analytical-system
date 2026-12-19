@@ -71,6 +71,17 @@ def run_pipeline(repo: Path, task: dict, base: str, runtime: Path, checkpoint_da
     spend = run_spend  # run-level spend function (all tasks in one continue run), or None for this task only
     impl_wt = runtime / "worktrees" / f"{tid}-impl"
     al.ensure_worktree(repo, impl_wt, branch=f"agent/{tid}", ref=base)
+    # Scope is the agent branch's own work: everything since it diverged from the base. Diffing against
+    # the current base instead counts commits made after the branch was created as out-of-scope changes
+    # (found on T-13: a false "outside the allowed scope" failure).
+    try:
+        scope_base = al.git(impl_wt, "merge-base", f"agent/{tid}", base).stdout.strip()
+    except Exception as exc:  # no common ancestor: refuse rather than guess the scope
+        return {"outcome": "unavailable", "stage": "scope", "reason": f"no common ancestor with the base: {exc}",
+                "status": "error"}
+    if not scope_base:
+        return {"outcome": "unavailable", "stage": "scope", "reason": "no common ancestor with the base",
+                "status": "error"}
     logs = runtime / "logs" / tid
     attempts: list[str] = []
 
@@ -107,13 +118,13 @@ def run_pipeline(repo: Path, task: dict, base: str, runtime: Path, checkpoint_da
         attempts.append(stage)
 
         # gate: scope, enforced by the runner, not by the tool list
-        files = al.changed_files(impl_wt, base)
+        files = al.changed_files(impl_wt, scope_base)
         bad = al.out_of_scope(files, allowed)
         if bad:
             return {"outcome": "failed", "stage": stage, "reason": "changed files outside the allowed scope",
                     "out_of_scope": bad, "findings": [{"severity": "critical",
                                                        "summary": "scope violation",
-                                                       "reproduction": f"git diff --name-only {base}",
+                                                       "reproduction": f"git diff --name-only {scope_base}",
                                                        "files": bad, "evidence": "runner scope check"}]}
 
         # gate: an implementation must change something, and must not leave ignored files or symlinks
@@ -154,7 +165,7 @@ def run_pipeline(repo: Path, task: dict, base: str, runtime: Path, checkpoint_da
         al.fresh_detached_worktree(repo, qa_wt, head)  # always a new tree we created, never a reused path
         if qa_wt.resolve() == impl_wt.resolve():
             raise al.AgentError("QA worktree resolves to the implementer's worktree")
-        diff = _diff(impl_wt, base, head)
+        diff = _diff(impl_wt, scope_base, head)
         qa_prompt = al.build_prompt(repo, qa_prof, task, "qa", {"diff": diff})
         qa_key = f"qa-{cycle}"
         qa = al.guarded_invoke(store, qa_key, repo, qa_prof, qa_prompt, qa_wt,

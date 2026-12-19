@@ -22,7 +22,8 @@ What it does NOT trust
   the verify commands itself.
 
 Environment
-  BANTAY_AGENT_BIN   agent executable (default: claude). Tests point this at a fake agent.
+  BANTAY_AGENT_BIN   agent executable. Tests point this at a fake agent. If unset, the real claude
+                     binary is used ONLY when BANTAY_ISOLATION_VERIFIED=1 (otherwise refused).
   BANTAY_RUN_BUDGET_USD  total spend allowed for one pipeline run (default 6.00)
 """
 from __future__ import annotations
@@ -185,7 +186,15 @@ def extract_envelope(text: str, expected: dict) -> tuple[dict | None, str]:
 # ---------- invocation ----------
 
 def agent_command(prompt: str, profile: RoleProfile, budget_usd: float) -> list[str]:
-    binary = os.environ.get("BANTAY_AGENT_BIN", "claude")
+    binary = os.environ.get("BANTAY_AGENT_BIN")
+    if binary is None:
+        # Fail closed: the real Claude process runs with the owner's account. Until a probe inside a
+        # verified execution boundary exists (attachment b652adb5 §2), it is refused. Setting the flag
+        # is a self-declaration by the operator, not an enforced control.
+        if os.environ.get("BANTAY_ISOLATION_VERIFIED") != "1":
+            raise AgentError("real agent execution refused: no verified isolation boundary. "
+                             "The execution boundary is not yet verified (see the T-13 record).")
+        binary = "claude"
     return [binary, "-p", prompt, "--output-format", "json", "--no-session-persistence",
             "--max-budget-usd", f"{budget_usd:.2f}",
             "--tools", ",".join(profile.allowed_tools),  # verified: restricts what the agent has at all

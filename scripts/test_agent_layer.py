@@ -77,7 +77,7 @@ class FakeBinMixin:
         self.bindir = Path(tempfile.mkdtemp(prefix="fake-bin-"))
         self.fake = make_fake_bin(self.bindir)
         self.env_backup = {k: os.environ.get(k) for k in
-                           ("BANTAY_AGENT_BIN", "FAKE_AGENT_MODE", "FAKE_QA_STATE", "BANTAY_RUN_BUDGET_USD",
+                           ("BANTAY_AGENT_BIN", "BANTAY_ISOLATION_VERIFIED", "FAKE_AGENT_MODE", "FAKE_QA_STATE", "BANTAY_RUN_BUDGET_USD",
                             "FAKE_IMPL_ATTEMPT")}
         os.environ["BANTAY_AGENT_BIN"] = str(self.fake)
         os.environ.pop("FAKE_IMPL_ATTEMPT", None)
@@ -202,6 +202,7 @@ class ScopeTests(unittest.TestCase):
 class CommandTests(unittest.TestCase):
     def test_command_carries_budget_and_role_tool_scope(self):
         prof = al.PROFILES["requirements-analyst"]
+        os.environ["BANTAY_ISOLATION_VERIFIED"] = "1"  # checks the command shape only; nothing is executed
         cmd = al.agent_command("p", prof, 0.75)
         self.assertIn("--max-budget-usd", cmd)
         self.assertEqual(cmd[cmd.index("--max-budget-usd") + 1], "0.75")
@@ -585,7 +586,7 @@ class DelegationIntegrationTests(FakeBinMixin, unittest.TestCase):
 class RealAgentSmokeTests(unittest.TestCase):
     """Calls the real claude binary. Runs only when BANTAY_REAL_AGENT_SMOKE=1 (uses account quota)."""
 
-    @unittest.skipUnless(os.environ.get("BANTAY_REAL_AGENT_SMOKE") == "1", "real agent smoke not authorised for this run")
+    @unittest.skipUnless(os.environ.get("BANTAY_REAL_AGENT_SMOKE") == "1" and os.environ.get("BANTAY_ISOLATION_VERIFIED") == "1", "real agent smoke not authorised: needs BANTAY_REAL_AGENT_SMOKE=1 and BANTAY_ISOLATION_VERIFIED=1")
     def test_real_claude_returns_structured_result(self):
         proc = subprocess.run(["claude", "-p", "Reply with exactly: SMOKE-OK", "--output-format", "json",
                                "--no-session-persistence", "--max-budget-usd", "0.25"],
@@ -597,3 +598,59 @@ class RealAgentSmokeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FailClosedIsolationTests(unittest.TestCase):
+    """The real claude binary must be refused unless the isolation flag is set. Fake agents are unaffected."""
+
+    def setUp(self):
+        self.saved = {k: os.environ.pop(k, None) for k in ("BANTAY_AGENT_BIN", "BANTAY_ISOLATION_VERIFIED")}
+
+    def tearDown(self):
+        for k, v in self.saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+    def test_real_agent_refused_without_isolation_flag(self):
+        from agent_layer import AgentError, agent_command, PROFILES
+        with self.assertRaises(AgentError) as ctx:
+            agent_command("p", PROFILES["requirements-analyst"], 1.0)
+        self.assertIn("refused", str(ctx.exception))
+
+    def test_real_agent_allowed_only_with_explicit_flag(self):
+        from agent_layer import agent_command, PROFILES
+        os.environ["BANTAY_ISOLATION_VERIFIED"] = "1"
+        cmd = agent_command("p", PROFILES["requirements-analyst"], 1.0)
+        self.assertEqual(cmd[0], "claude")
+
+    def test_fake_agent_binary_needs_no_isolation_flag(self):
+        from agent_layer import agent_command, PROFILES
+        os.environ["BANTAY_AGENT_BIN"] = "/bin/true"
+        self.assertEqual(agent_command("p", PROFILES["requirements-analyst"], 1.0)[0], "/bin/true")
+
+
+class ScopeBaseTests(unittest.TestCase):
+    """Regression: a base that moved after the agent branch was created must not count as out-of-scope work."""
+
+    def test_moved_base_is_not_counted_as_agent_change(self):
+        import subprocess, tempfile
+        d = Path(tempfile.mkdtemp())
+        def g(*a):
+            return subprocess.run(["git", "-C", str(d), "-c", "user.email=t@t", "-c", "user.name=t", *a],
+                                  capture_output=True, text=True, check=True).stdout.strip()
+        g("init", "-q", "-b", "main")
+        (d / "a.txt").write_text("a\n"); g("add", "a.txt"); g("commit", "-qm", "base")
+        base_at_branch = g("rev-parse", "HEAD")
+        g("checkout", "-q", "-b", "agent/T-x")
+        (d / "agent.py").write_text("x = 1\n"); g("add", "agent.py"); g("commit", "-qm", "agent work")
+        g("checkout", "-q", "main")
+        (d / "runner.py").write_text("y = 2\n"); g("add", "runner.py"); g("commit", "-qm", "later base commit")
+        g("checkout", "-q", "agent/T-x")
+        scope_base = g("merge-base", "agent/T-x", "main")
+        self.assertEqual(scope_base, base_at_branch)  # the branch diverged at the old base
+        self.assertEqual(al.changed_files(d, scope_base), ["agent.py"])  # not runner.py
+        # the old behaviour (diff against the moved base) would have flagged runner.py as out of scope
+        self.assertIn("runner.py", al.changed_files(d, "main"))
+

@@ -24,6 +24,7 @@ real agent receives them.
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -71,6 +72,23 @@ def main(argv):
 
     if mode == "timeout":
         time.sleep(float(os.environ.get("FAKE_AGENT_SLEEP", "30")))
+        return 0
+    if mode == "timeout_child":
+        # A grandchild that outlives the agent unless the runner kills the whole tree (marker: sleep 4003.1).
+        marker = os.environ.get("FAKE_CHILD_MARKER", "4003.1")  # unique per test run
+        subprocess.Popen(["sleep", marker], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL)
+        print("partial output before the hang", end="", flush=True)
+        time.sleep(float(os.environ.get("FAKE_AGENT_SLEEP", "30")))
+        return 0
+    if mode == "no_cost":
+        # A valid answer without a reported cost: the real cost is unknown.
+        result = envelope_block(role, task, stage, "PASS", allowed[:1])
+        print(json.dumps({"type": "result", "is_error": False, "terminal_reason": "completed",
+                          "result": result, "session_id": "fake-session"}))
+        return 0
+    if mode == "malformed":
+        print("this is not a JSON object", flush=True)
         return 0
     if mode == "quota":
         emit("You've hit your 5-hour limit · resets 3:50pm (Asia/Manila)", is_error=True, terminal="api_error", cost=0)

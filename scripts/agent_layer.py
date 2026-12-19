@@ -28,12 +28,14 @@ Environment
 """
 from __future__ import annotations
 
+import ctypes
 import fnmatch
 import hashlib
 import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import time
 from dataclasses import dataclass, field
@@ -216,9 +218,70 @@ class AgentResult:
     status: str                  # completed | incomplete | error | timeout | quota_limit
     envelope: dict | None = None
     reason: str = ""
-    cost_usd: float = 0.0
+    cost_usd: float = 0.0        # when cost_known is False this is the full reservation (conservative)
     session_id: str = ""
     raw_path: str = ""
+    cost_known: bool = True      # False when the agent did not report an actual cost (timeout, malformed, no cost)
+
+
+# Root gets a plain PID namespace. An unprivileged user (e.g. a CI runner) needs its own user namespace,
+# which maps it to uid 0 inside. Neither is an isolation boundary; both only contain the process tree.
+TREE_WRAPPER = (("unshare", "--pid", "--fork", "--kill-child") if os.geteuid() == 0
+                else ("unshare", "--user", "--map-root-user", "--pid", "--fork", "--kill-child"))
+
+
+def _die_with_runner() -> None:
+    """Linux PR_SET_PDEATHSIG (1): if the runner dies, the wrapper is killed with SIGKILL, which takes its namespace down."""
+    ctypes.CDLL("libc.so.6", use_errno=True).prctl(1, signal.SIGKILL)
+
+
+def _check_tree_wrapper() -> None:
+    """Refuse before any model call if the process-tree wrapper cannot start. Costs nothing."""
+    try:
+        probe = subprocess.run([*TREE_WRAPPER, "true"], capture_output=True, text=True, timeout=20,
+                               preexec_fn=_die_with_runner)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise AgentError(f"process-tree wrapper unavailable: {exc}") from exc
+    if probe.returncode != 0:
+        raise AgentError(f"process-tree wrapper failed (exit {probe.returncode}): {probe.stderr.strip()[:200]}")
+
+
+def _kill_tree(proc: subprocess.Popen) -> None:
+    for action in (lambda: os.killpg(proc.pid, signal.SIGKILL), proc.kill):
+        try:
+            action()
+        except (ProcessLookupError, PermissionError):
+            pass
+
+
+def run_tree(cmd: list[str], cwd: Path, timeout: float) -> tuple[int | None, str, str, bool]:
+    """Run the agent as the root of a process tree. Returns (returncode, stdout, stderr, timed_out).
+
+    The agent runs in its own PID namespace, so killing the wrapper kills every descendant, including
+    ones that detached. If the runner dies, the wrapper dies too. On timeout or interruption the whole
+    tree is killed and any partial output is kept. This is process containment, NOT an isolation
+    boundary: the agent can still reach host files and the network."""
+    _check_tree_wrapper()
+    proc = subprocess.Popen([*TREE_WRAPPER, *cmd], cwd=str(cwd), stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, text=True, start_new_session=True,
+                            preexec_fn=_die_with_runner)
+    try:
+        out, err = proc.communicate(timeout=timeout)
+        return proc.returncode, out or "", err or "", False
+    except subprocess.TimeoutExpired:
+        _kill_tree(proc)
+        try:
+            out, err = proc.communicate(timeout=10)  # bounded: a detached grandchild may still hold the pipes
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            out, err = "", ""
+            for pipe in (proc.stdout, proc.stderr):
+                if pipe:
+                    pipe.close()
+        return None, out or "", err or "", True
+    except BaseException:
+        _kill_tree(proc)
+        raise
 
 
 def invoke_agent(repo: Path, profile: RoleProfile, prompt: str, cwd: Path, expected: dict,
@@ -227,35 +290,41 @@ def invoke_agent(repo: Path, profile: RoleProfile, prompt: str, cwd: Path, expec
     stamp = time.strftime("%Y%m%dT%H%M%S")
     raw_path = raw_dir / f"{profile.role}-{stamp}.json"
     cmd = agent_command(prompt, profile, budget_usd)
+    if shutil.which(cmd[0]) is None:  # refused before anything runs: no model call, no cost
+        raise AgentError(f"agent executable not found: {cmd[0]}")
     try:
-        proc = subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True,
-                              timeout=profile.timeout_seconds)
+        rc, out, err, timed_out = run_tree(cmd, cwd, profile.timeout_seconds)
     except FileNotFoundError as exc:
         raise AgentError(f"agent executable not found: {exc}") from exc
-    except subprocess.TimeoutExpired as exc:
-        partial = exc.stdout.decode() if isinstance(exc.stdout, bytes) else (exc.stdout or "")
-        raw_path.write_text(partial, encoding="utf-8")
-        return AgentResult("timeout", reason=f"no answer within {profile.timeout_seconds}s", raw_path=str(raw_path))
-
-    raw_path.write_text(proc.stdout + ("\n--- stderr ---\n" + proc.stderr if proc.stderr else ""), encoding="utf-8")
+    raw_path.write_text(out + ("\n--- stderr ---\n" + err if err else ""), encoding="utf-8")
+    if timed_out:
+        # The call may have run to completion before the kill: its real cost is unknown, so keep the reservation.
+        return AgentResult("timeout", reason=f"no answer within {profile.timeout_seconds}s; process tree killed",
+                           cost_usd=budget_usd, cost_known=False, raw_path=str(raw_path))
     try:
-        outer = json.loads(proc.stdout)
+        outer = json.loads(out)
     except json.JSONDecodeError:
-        return AgentResult("error", reason=f"agent output was not JSON (exit {proc.returncode})",
-                           raw_path=str(raw_path))
-    cost = float(outer.get("total_cost_usd") or 0.0)
+        outer = None
+    if not isinstance(outer, dict):
+        return AgentResult("error", reason=f"agent output was not a JSON object (exit {rc})",
+                           cost_usd=budget_usd, cost_known=False, raw_path=str(raw_path))
+    reported = outer.get("total_cost_usd")
+    cost_known = isinstance(reported, (int, float)) and not isinstance(reported, bool)
+    cost = float(reported) if cost_known else budget_usd
     session = str(outer.get("session_id") or "")
     state = classify_outer(outer)
     if state == "quota_limit":
         return AgentResult("quota_limit", reason=str(outer.get("result", ""))[:200], cost_usd=cost,
-                           session_id=session, raw_path=str(raw_path))
-    if state == "error" or proc.returncode != 0:
-        return AgentResult("error", reason=f"agent reported an error (exit {proc.returncode})",
-                           cost_usd=cost, session_id=session, raw_path=str(raw_path))
+                           cost_known=cost_known, session_id=session, raw_path=str(raw_path))
+    if state == "error" or rc != 0:
+        return AgentResult("error", reason=f"agent reported an error (exit {rc})", cost_usd=cost,
+                           cost_known=cost_known, session_id=session, raw_path=str(raw_path))
     envelope, why = extract_envelope(str(outer.get("result") or ""), expected)
     if envelope is None:
-        return AgentResult("incomplete", reason=why, cost_usd=cost, session_id=session, raw_path=str(raw_path))
-    return AgentResult("completed", envelope=envelope, cost_usd=cost, session_id=session, raw_path=str(raw_path))
+        return AgentResult("incomplete", reason=why, cost_usd=cost, cost_known=cost_known,
+                           session_id=session, raw_path=str(raw_path))
+    return AgentResult("completed", envelope=envelope, cost_usd=cost, cost_known=cost_known,
+                       session_id=session, raw_path=str(raw_path))
 
 
 # ---------- attempts: persistence, resume, budget ----------
@@ -325,10 +394,18 @@ def guarded_invoke(store: AttemptStore, key: str, repo: Path, profile: RoleProfi
                    cwd: Path, expected: dict, digest: str, raw_dir: Path, spend_fn=None) -> dict:
     """Run one attempt unless an identical attempt already completed. Records the result either way.
 
-    spend_fn returns the spend that counts against the run budget (defaults to this task's attempts)."""
+    Only a completed attempt with the same input digest is reused. A refused call costs nothing; any call
+    that started and did not report an actual cost keeps its full reservation. spend_fn returns the spend
+    that counts against the run budget (defaults to this task's attempts)."""
     prior = store.read(key)
     if prior and prior.get("status") == "completed" and prior.get("input_digest") == digest:
         return {**prior, "resumed": True}
+    if prior and prior.get("status") == "running":
+        # The runner ended while this attempt was in flight. Archive its record with the reservation still counted.
+        stamp = time.strftime("%Y%m%dT%H%M%S", time.gmtime())
+        store.write(f"{key}.stale-{stamp}", {**prior, "status": "stale",
+                    "cost_usd": float(prior.get("reserved_usd") or profile.budget_usd),
+                    "reason": "runner ended before this attempt finished; reservation kept"})
     cap = run_budget_cap()
     spent = spend_fn() if spend_fn else store.spent()
     if spent + profile.budget_usd > cap:
@@ -344,15 +421,15 @@ def guarded_invoke(store: AttemptStore, key: str, repo: Path, profile: RoleProfi
                           "cost_usd": 0.0, "reason": str(exc)})
         raise
     except BaseException as exc:
-        # Interrupted (e.g. Ctrl-C or a crash in the runner): the real cost is unknown, so charge the full
-        # reservation. The attempt is not completed, so a resume runs it again.
+        # Interrupted after the call began: the real cost is unknown, so charge the full reservation.
         store.write(key, {"status": "interrupted", "role": profile.role, "started": started, "input_digest": digest,
                           "cost_usd": profile.budget_usd, "reason": repr(exc)})
         raise
+    cost = result.cost_usd if result.cost_known else profile.budget_usd
     record = {"status": result.status, "role": profile.role, "started": started,
               "finished": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "input_digest": digest,
-              "cost_usd": result.cost_usd, "session_id": result.session_id, "reason": result.reason,
-              "raw_path": result.raw_path, "envelope": result.envelope}
+              "cost_usd": cost, "cost_known": result.cost_known, "session_id": result.session_id,
+              "reason": result.reason, "raw_path": result.raw_path, "envelope": result.envelope}
     store.write(key, record)
     return {**record, "resumed": False}
 

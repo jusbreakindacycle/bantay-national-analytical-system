@@ -20,6 +20,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -671,4 +672,171 @@ class RefusedAttemptRecordTests(unittest.TestCase):
         rec = store.read("qa-1")
         self.assertEqual(rec["status"], "refused")
         self.assertEqual(store.spent(), 0.0)  # no reservation left counting against the budget
+
+
+def _marker_alive() -> bool:
+    """True if a process with this run's marker command line exists (checked from the host, across namespaces)."""
+    marker_cmdline = b"sleep\x00" + os.environ["FAKE_CHILD_MARKER"].encode() + b"\x00"
+    for p in Path("/proc").glob("[0-9]*"):
+        try:
+            if (p / "cmdline").read_bytes() == marker_cmdline and not (p / "stat").read_text().split(") ")[1].startswith("Z"):
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def _wait_gone(timeout=10.0) -> bool:
+    end = time.time() + timeout
+    while time.time() < end:
+        if not _marker_alive():
+            return True
+        time.sleep(0.2)
+    return False
+
+
+class ReliabilityTests(FakeBinMixin, unittest.TestCase):
+    """Timeouts, process trees, unknown cost, interruption and stale attempts. Fake agents only: this is
+    orchestration and process-containment evidence, not evidence of real agent execution or isolation."""
+
+    def setUp(self):
+        super().setUp()
+        self.env_extra = {k: os.environ.get(k) for k in ("FAKE_AGENT_SLEEP", "FAKE_CHILD_MARKER")}
+        os.environ["FAKE_AGENT_SLEEP"] = "60"
+        # unique per test, digits only: `sleep` must accept it as a number
+        os.environ["FAKE_CHILD_MARKER"] = f"4003.{os.getpid()}{time.time_ns() % 1000:03d}"
+
+    def tearDown(self):
+        for k, v in self.env_extra.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        super().tearDown()
+
+    def run_mode(self, mode, timeout=1, budget=1.0):
+        self.mode(mode)
+        repo = make_agent_repo()
+        prof = al.RoleProfile("requirements-analyst", "requirements-analyst.md", ("Read", "Glob", "Grep"),
+                              writes_code=False, timeout_seconds=timeout, budget_usd=budget)
+        prompt = al.build_prompt(repo, prof, task(), "analysis", {})
+        res = al.invoke_agent(repo, prof, prompt, repo, {"role": prof.role, "task": "T-X", "stage": "analysis"},
+                              repo / "raw", budget)
+        return res, prof, repo
+
+    def test_timeout_kills_every_descendant(self):  # B
+        res, _, _ = self.run_mode("timeout_child")
+        self.assertEqual(res.status, "timeout")
+        self.assertTrue(_wait_gone(), "a grandchild survived the agent timeout")
+
+    def test_timeout_keeps_partial_output(self):  # A
+        res, _, _ = self.run_mode("timeout_child")
+        self.assertIn("partial output before the hang", Path(res.raw_path).read_text())
+        _wait_gone()
+
+    def test_timeout_is_charged_its_reservation_not_zero(self):  # A, D
+        res, _, _ = self.run_mode("timeout_child", budget=1.0)
+        self.assertFalse(res.cost_known)
+        self.assertEqual(res.cost_usd, 1.0)
+        _wait_gone()
+
+    def test_unknown_cost_retains_reservation(self):  # A, D
+        res, _, _ = self.run_mode("no_cost", timeout=30, budget=1.0)
+        self.assertEqual(res.status, "completed")
+        self.assertFalse(res.cost_known)
+        self.assertEqual(res.cost_usd, 1.0)
+
+    def test_malformed_output_retains_reservation(self):  # C, D
+        res, _, _ = self.run_mode("malformed", timeout=30, budget=1.0)
+        self.assertEqual(res.status, "error")
+        self.assertFalse(res.cost_known)
+        self.assertEqual(res.cost_usd, 1.0)
+
+    def test_runner_sigkill_takes_the_agent_tree_down(self):  # C: runner termination
+        self.mode("timeout_child")
+        code = ("import sys, pathlib; sys.path.insert(0, %r); import agent_layer as al; "
+                "al.run_tree([%r, '-p', 'x'], pathlib.Path('.'), 120)") % (str(SCRIPTS), str(self.fake))
+        runner = subprocess.Popen([sys.executable, "-c", code], env=dict(os.environ))
+        end = time.time() + 15
+        while time.time() < end and not _marker_alive():
+            time.sleep(0.2)
+        self.assertTrue(_marker_alive(), "the agent tree never started")
+        runner.kill()  # SIGKILL: no cleanup code runs in the runner
+        runner.wait()
+        self.assertTrue(_wait_gone(15), "the agent tree survived the runner being killed")
+
+    def test_missing_executable_is_refused_with_no_cost(self):  # C: refusal before invocation
+        os.environ["BANTAY_AGENT_BIN"] = "/nonexistent/agent-binary"
+        repo = make_agent_repo()
+        prof = al.PROFILES["requirements-analyst"]
+        store = al.AttemptStore(repo / "rt", "T-X")
+        with self.assertRaises(al.AgentError):
+            al.guarded_invoke(store, "analysis-1", repo, prof, "p", repo, {"role": prof.role, "task": "T-X", "stage": "analysis"},
+                              "dig", repo / "raw")
+        rec = store.read("analysis-1")
+        self.assertEqual(rec["status"], "refused")
+        self.assertEqual(store.spent(), 0.0)
+
+    def test_interrupted_attempt_is_charged_and_never_reused(self):  # C, D
+        from unittest import mock
+        repo = make_agent_repo()
+        prof = al.PROFILES["requirements-analyst"]
+        store = al.AttemptStore(repo / "rt", "T-X")
+        ctx = {"role": prof.role, "task": "T-X", "stage": "analysis"}
+        with mock.patch.object(al, "invoke_agent", side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                al.guarded_invoke(store, "analysis-1", repo, prof, "p", repo, ctx, "dig", repo / "raw")
+        self.assertEqual(store.read("analysis-1")["status"], "interrupted")
+        self.assertEqual(store.spent(), 1.0)  # full reservation charged
+        self.mode("happy")
+        out = al.guarded_invoke(store, "analysis-1", repo, prof, "p", repo, ctx, "dig", repo / "raw")
+        self.assertFalse(out["resumed"])  # the interrupted attempt was not reused
+
+    def test_timed_out_attempt_is_never_reused_as_completed(self):  # C
+        repo = make_agent_repo()
+        prof = al.RoleProfile("requirements-analyst", "requirements-analyst.md", ("Read", "Glob", "Grep"),
+                              writes_code=False, timeout_seconds=1, budget_usd=1.0)
+        store = al.AttemptStore(repo / "rt", "T-X")
+        ctx = {"role": prof.role, "task": "T-X", "stage": "analysis"}
+        prompt = al.build_prompt(repo, prof, task(), "analysis", {})
+        self.mode("timeout_child")
+        first = al.guarded_invoke(store, "analysis-1", repo, prof, prompt, repo, ctx, "dig", repo / "raw")
+        self.assertEqual(first["status"], "timeout")
+        _wait_gone()
+        self.mode("happy")
+        second = al.guarded_invoke(store, "analysis-1", repo, prof, prompt, repo, ctx, "dig", repo / "raw")
+        self.assertFalse(second["resumed"])
+        self.assertEqual(second["status"], "completed")
+
+    def test_stale_running_attempt_is_archived_and_still_counted(self):  # C, D
+        repo = make_agent_repo()
+        prof = al.PROFILES["requirements-analyst"]
+        store = al.AttemptStore(repo / "rt", "T-X")
+        store.write("analysis-1", {"status": "running", "reserved_usd": 1.0, "started": "2000-01-01T00:00:00Z",
+                                   "input_digest": "old", "role": prof.role})
+        self.mode("happy")
+        ctx = {"role": prof.role, "task": "T-X", "stage": "analysis"}
+        al.guarded_invoke(store, "analysis-1", repo, prof, "p", repo, ctx, "dig2", repo / "raw")
+        archived = list(store.dir.glob("analysis-1.stale-*.json"))
+        self.assertEqual(len(archived), 1)
+        self.assertEqual(json.loads(archived[0].read_text())["cost_usd"], 1.0)
+        self.assertGreaterEqual(store.spent(), 1.0)  # the reservation is still counted
+
+    def test_run_cap_counts_timeouts_and_stops_further_calls(self):  # D
+        os.environ["BANTAY_RUN_BUDGET_USD"] = "2.0"
+        try:
+            repo = make_agent_repo()
+            prof = al.RoleProfile("requirements-analyst", "requirements-analyst.md", ("Read", "Glob", "Grep"),
+                                  writes_code=False, timeout_seconds=1, budget_usd=1.0)
+            store = al.AttemptStore(repo / "rt", "T-X")
+            ctx = {"role": prof.role, "task": "T-X", "stage": "analysis"}
+            self.mode("timeout_child")
+            al.guarded_invoke(store, "a-1", repo, prof, "p", repo, ctx, "d1", repo / "raw")
+            al.guarded_invoke(store, "a-2", repo, prof, "p", repo, ctx, "d2", repo / "raw")
+            with self.assertRaises(al.BudgetExceeded):
+                al.guarded_invoke(store, "a-3", repo, prof, "p", repo, ctx, "d3", repo / "raw")
+            self.assertEqual(store.spent(), 2.0)
+            _wait_gone()
+        finally:
+            os.environ.pop("BANTAY_RUN_BUDGET_USD", None)
 

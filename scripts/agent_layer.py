@@ -53,7 +53,7 @@ ROLE_DIR = Path(__file__).resolve().parents[1] / ".codex" / "agents"
 class RoleProfile:
     role: str
     definition: str           # file under .codex/agents
-    allowed_tools: tuple       # the ONLY built-in tools the agent has (claude --tools); no shell for any role
+    allowed_tools: tuple       # the ONLY built-in tools the agent has (claude --tools). Bash is not sandboxed: writes are detected after the fact
     writes_code: bool          # may change files in its worktree
     timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS
     budget_usd: float = DEFAULT_PER_CALL_BUDGET
@@ -65,11 +65,11 @@ PROFILES = {
         ("Read", "Glob", "Grep"), writes_code=False),
     "implementation-engineer": RoleProfile(
         "implementation-engineer", "implementation-engineer.md",
-        ("Read", "Glob", "Grep", "Edit", "Write"),
+        ("Read", "Glob", "Grep", "Edit", "Write", "Bash"),
         writes_code=True),
     "independent-context-qa-reviewer": RoleProfile(
         "independent-context-qa-reviewer", "independent-context-qa-reviewer.md",
-        ("Read", "Glob", "Grep"),
+        ("Read", "Glob", "Grep", "Bash"),
         writes_code=False),
 }
 

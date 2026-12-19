@@ -209,7 +209,14 @@ class CommandTests(unittest.TestCase):
         tools = cmd[cmd.index("--tools") + 1].split(",")
         self.assertNotIn("Edit", tools)  # the analyst cannot edit
         self.assertNotIn("Write", tools)
-        self.assertNotIn("Bash", tools)  # no role has a shell; the runner runs verify commands itself
+        self.assertNotIn("Bash", tools)  # the analyst has no shell
+
+    def test_qa_and_implementer_have_a_shell_to_produce_evidence(self):
+        # Without Bash a QA reviewer can only read; it returned BLOCKED and the defect loop spent money on it.
+        from agent_layer import PROFILES
+        self.assertIn("Bash", PROFILES["independent-context-qa-reviewer"].allowed_tools)
+        self.assertIn("Bash", PROFILES["implementation-engineer"].allowed_tools)
+        self.assertNotIn("Bash", PROFILES["requirements-analyst"].allowed_tools)
 
     def test_qa_profile_cannot_edit(self):
         prof = al.PROFILES["independent-context-qa-reviewer"]

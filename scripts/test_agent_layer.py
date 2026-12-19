@@ -654,3 +654,21 @@ class ScopeBaseTests(unittest.TestCase):
         # the old behaviour (diff against the moved base) would have flagged runner.py as out of scope
         self.assertIn("runner.py", al.changed_files(d, "main"))
 
+
+class RefusedAttemptRecordTests(unittest.TestCase):
+    """A refused real-agent call must not leave a running reservation behind."""
+
+    def test_refused_call_releases_its_reservation(self):
+        import tempfile
+        from agent_layer import AttemptStore, PROFILES, guarded_invoke, AgentError
+        os.environ.pop("BANTAY_AGENT_BIN", None)
+        os.environ.pop("BANTAY_ISOLATION_VERIFIED", None)
+        tmp = Path(tempfile.mkdtemp())
+        store = AttemptStore(tmp, "T-r")
+        with self.assertRaises(AgentError):
+            guarded_invoke(store, "qa-1", tmp, PROFILES["independent-context-qa-reviewer"], "p", tmp,
+                           {"role": "x", "task": "T-r", "stage": "qa"}, "dig", tmp / "raw")
+        rec = store.read("qa-1")
+        self.assertEqual(rec["status"], "refused")
+        self.assertEqual(store.spent(), 0.0)  # no reservation left counting against the budget
+

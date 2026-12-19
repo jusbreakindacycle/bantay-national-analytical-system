@@ -336,7 +336,19 @@ def guarded_invoke(store: AttemptStore, key: str, repo: Path, profile: RoleProfi
     started = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     store.write(key, {"status": "running", "role": profile.role, "started": started, "input_digest": digest,
                       "reserved_usd": profile.budget_usd})
-    result = invoke_agent(repo, profile, prompt, cwd, expected, raw_dir, profile.budget_usd)
+    try:
+        result = invoke_agent(repo, profile, prompt, cwd, expected, raw_dir, profile.budget_usd)
+    except AgentError as exc:
+        # Refused before anything ran: release the reservation, so it neither blocks a resume nor uses budget.
+        store.write(key, {"status": "refused", "role": profile.role, "started": started, "input_digest": digest,
+                          "cost_usd": 0.0, "reason": str(exc)})
+        raise
+    except BaseException as exc:
+        # Interrupted (e.g. Ctrl-C or a crash in the runner): the real cost is unknown, so charge the full
+        # reservation. The attempt is not completed, so a resume runs it again.
+        store.write(key, {"status": "interrupted", "role": profile.role, "started": started, "input_digest": digest,
+                          "cost_usd": profile.budget_usd, "reason": repr(exc)})
+        raise
     record = {"status": result.status, "role": profile.role, "started": started,
               "finished": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "input_digest": digest,
               "cost_usd": result.cost_usd, "session_id": result.session_id, "reason": result.reason,

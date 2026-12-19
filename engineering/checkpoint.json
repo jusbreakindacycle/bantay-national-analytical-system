@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_utc": "2026-12-19T05:44:58Z",
+  "updated_utc": "2026-12-19T19:03:14Z",
   "canonical_main_sha": "924d81b4d2c637152e39b54c9022eb79b964f2708c6a7f4c953d975453d3f24d",
   "mode": "synthetic-only",
   "milestone": "E2 - persistent orchestration installed and demonstrated end-to-end on a synthetic CI task; owner review pending",
@@ -854,6 +854,27 @@
       "reason": "Unit-test step failed on the GitHub Ubuntu runner: unshare cannot write uid_map there, so all fake-agent tests failed closed (5 failures, 32 errors). Corrected in ba18d18: fake-agent tests run without the wrapper; containment tests skip with a stated reason. CI on ba18d18: success.",
       "findings": [],
       "detected_utc": "2026-12-19T05:44:58Z"
+    },
+    {
+      "task": "T-13",
+      "stage": "runner-gate",
+      "findings": [],
+      "detected_utc": "2026-12-19T19:03:14Z",
+      "reason": "Production gate bypassed by environment variables at e5e7335. BANTAY_FAKE_AGENT=1 with BANTAY_AGENT_BIN set to an arbitrary executable ran that executable (reproduced: the executable was started and invoke returned). BANTAY_ISOLATION_VERIFIED=1 alone selected the real claude command. BANTAY_TREE_WRAPPER=none removed containment for those runs. Corrected in 110857d: production refuses all real-agent execution before any process exists (AgentRefused, zero cost, recorded as refused); fakes are injected only by tests through install_test_executor. Regression: ProductionGateTests, including combined-bypass; mutation that restores the env gate fails 3 tests."
+    },
+    {
+      "task": "T-13",
+      "stage": "runner-race",
+      "findings": [],
+      "detected_utc": "2026-12-19T19:03:14Z",
+      "reason": "Parent-death protection was armed in the child after fork with no check on the runner. A runner killed between fork and arming left an unprotected child that could start the agent. Corrected in 110857d: the child arms PR_SET_PDEATHSIG, then verifies its expected parent is still alive and exits before exec if not. Regression: ParentDeathRaceTests (deterministic pause, SIGKILL of the runner, release; direct and inside the namespace). Mutation that removes the parent check fails both race tests."
+    },
+    {
+      "task": "T-13",
+      "stage": "budget-integrity",
+      "findings": [],
+      "detected_utc": "2026-12-19T19:03:14Z",
+      "reason": "Budget accounting failed open at e5e7335. Reproduced by direct library calls on a HEAD export: a reported cost of NaN, -5.0 or Infinity was summed as known spend; a corrupt attempt file counted as zero (0.4 spent with a corrupt file present, no error); BANTAY_RUN_BUDGET_USD of nan or inf never refused a call. Corrected in 110857d: valid_cost accepts only finite non-negative numbers (otherwise the full reservation is kept); corrupt or invalid records raise BudgetIntegrityError and block further calls without overwriting the file; the run cap must be finite and positive. Regression: BudgetIntegrityTests. Mutations that accept any cost and that count corrupt records as zero fail 14 and 2 tests respectively."
     }
   ]
 }

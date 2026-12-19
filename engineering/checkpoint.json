@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_utc": "2026-12-17T03:18:34Z",
+  "updated_utc": "2026-12-19T05:08:08Z",
   "canonical_main_sha": "924d81b4d2c637152e39b54c9022eb79b964f2708c6a7f4c953d975453d3f24d",
   "mode": "synthetic-only",
   "milestone": "E2 - persistent orchestration installed and demonstrated end-to-end on a synthetic CI task; owner review pending",
@@ -122,6 +122,15 @@
       "unblocks": [
         "unattended continuation"
       ]
+    },
+    {
+      "id": "RT-ISOLATION",
+      "blocker": "Real agent execution is refused: no execution boundary has been verified. Docker daemon starts here but cannot pull images (registry blocked by the sandbox proxy); user namespaces work but no non-root network-restricted boundary with model-provider egress is verified; agent credentials live in a root-only file. Fail-closed gate in place (BANTAY_ISOLATION_VERIFIED).",
+      "decision_ref": "AUTH-RUNTIME-ISOLATION",
+      "unblocks": [
+        "T-13 QA and correction cycles with real agents",
+        "any real-agent task"
+      ]
     }
   ],
   "owner_decisions": [
@@ -198,6 +207,11 @@
     {
       "id": "AUTH-REPO-SECURITY",
       "question": "Authorize repository security settings changes (Dependabot alerts and config, branch protection, CODEOWNERS) needed for dependency monitoring?",
+      "status": "open"
+    },
+    {
+      "id": "AUTH-RUNTIME-ISOLATION",
+      "question": "Approve and provide an execution boundary for real agents (non-root, default-deny egress except the model provider, no host credentials beyond one scoped model token), e.g. a container image source the sandbox allows or a VM",
       "status": "open"
     }
   ],
@@ -766,5 +780,31 @@
       ]
     }
   ],
-  "defects": []
+  "defects": [
+    {
+      "task": "T-13",
+      "stage": "implementation",
+      "reason": "changed files outside the allowed scope",
+      "findings": [
+        {
+          "severity": "critical",
+          "summary": "scope violation",
+          "reproduction": "git diff --name-only edcda8499563c0a839a823945e7e18cc30251ac4fe2b1b5b43ca3a5d8a5a37a3",
+          "files": [
+            "scripts/agent_layer.py",
+            "scripts/test_agent_layer.py"
+          ],
+          "evidence": "runner scope check"
+        }
+      ],
+      "detected_utc": "2026-12-19T05:04:28Z"
+    },
+    {
+      "task": "T-13",
+      "stage": "runner",
+      "reason": "RUNNER DEFECT, not a product defect: scope was diffed against the current base, so commits made after the agent branch was created looked out of scope. Fixed in commit 864328e (scope uses the branch merge-base). Task reset to ready; the original failure record above is kept.",
+      "findings": [],
+      "detected_utc": "2026-12-19T05:06:33Z"
+    }
+  ]
 }

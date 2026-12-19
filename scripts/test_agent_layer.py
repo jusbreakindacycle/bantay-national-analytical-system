@@ -1,12 +1,15 @@
 """Tests for the agent execution layer (agent_layer.py, agent_pipeline.py).
 
-Two kinds of test here:
-- Orchestration tests use scripts/fake_agent.py, a CONTROLLED FAKE. They prove the
-  gates, scope checks, QA separation, resume and budget logic. They do not prove
-  real agent execution.
-- test_real_claude_* (in a separate class) call the real claude binary; they run only
-  when the environment variable BANTAY_REAL_AGENT_SMOKE=1 is set, because they use
-  the owner's account quota.
+Three kinds of test here:
+- Orchestration tests inject FakeExecutor, a CONTROLLED FAKE (scripts/fake_agent.py), through
+  the test-only hook al.install_test_executor(). They prove gates, scope checks, QA separation,
+  resume and budget logic. They do not prove real agent execution.
+- Production-gate tests run with NO injected executor and prove that production refuses every
+  real-agent call, whatever environment variables are set.
+- Process-containment and parent-death tests use real processes (PID namespace via unshare, and
+  PR_SET_PDEATHSIG). They skip, with the reason stated, where namespaces cannot start.
+
+Real-agent smoke testing is not run: production refuses real agents (see RealAgentSmokeTests).
 
 Every test builds its own temporary git repository. Nothing touches the real checkpoint.
 """
@@ -14,8 +17,10 @@ import contextlib
 import io
 import json
 import os
+import select
 import shlex
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -30,19 +35,14 @@ sys.path.insert(0, str(SCRIPTS))
 import agent_layer as al  # noqa: E402
 import agent_pipeline as ap  # noqa: E402
 
+FAKE_SCRIPT = SCRIPTS / "fake_agent.py"
 PY_QUOTED = shlex.quote(sys.executable)
 ENV = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
        "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
 VERIFY = ["python3 -c \"import pathlib, sys; sys.exit(0 if pathlib.Path('scripts/feature.py').exists() else 1)\""]
 UNSATISFIABLE = ["python3 -c \"import sys; sys.exit(0 if 'never_written_marker' in open('scripts/feature.py').read() else 1)\""]
-
-
-def make_fake_bin(tmp: Path) -> Path:
-    """A wrapper executable that runs the controlled fake agent, as BANTAY_AGENT_BIN."""
-    wrapper = tmp / "fake-claude"
-    wrapper.write_text(f"#!/bin/sh\nexec {sys.executable} -I {SCRIPTS / 'fake_agent.py'} \"$@\"\n")
-    wrapper.chmod(wrapper.stat().st_mode | stat.S_IEXEC)
-    return wrapper
+GATE_VARS = ("BANTAY_FAKE_AGENT", "BANTAY_AGENT_BIN", "BANTAY_ISOLATION_VERIFIED", "BANTAY_TREE_WRAPPER")
+CTX = {"role": "requirements-analyst", "task": "T-X", "stage": "analysis"}
 
 
 def make_agent_repo() -> Path:
@@ -73,22 +73,42 @@ def task(**kw):
     return base
 
 
+def wrapper_available_here() -> bool:
+    return al.wrapper_available()
+
+
+class FakeExecutor(al.TestDoubleExecutor):
+    """TEST ONLY. Runs scripts/fake_agent.py with the arguments the real command would receive.
+
+    `contained` selects the production process-tree wrapper. `program` may be replaced to simulate
+    a missing executable. Production code has no path to this class."""
+
+    def __init__(self, contained: bool):
+        self.contained = contained
+        self.program = [sys.executable, "-I", str(FAKE_SCRIPT)]
+        self.calls = 0
+
+    def run(self, argv, cwd, timeout):
+        self.calls += 1
+        wrapper = al.auto_wrapper() if self.contained else ()
+        return al.contained_run([*self.program, *argv[1:]], cwd, timeout, wrapper)
+
+
 class FakeBinMixin:
+    KEYS = ("FAKE_AGENT_MODE", "FAKE_QA_STATE", "FAKE_IMPL_ATTEMPT", "FAKE_REPORTED_COST_JSON",
+            "FAKE_AGENT_SLEEP", "FAKE_CHILD_MARKER", "BANTAY_RUN_BUDGET_USD", "BANTAY_DELEGATE")
+
     def setUp(self):
         self.bindir = Path(tempfile.mkdtemp(prefix="fake-bin-"))
-        self.fake = make_fake_bin(self.bindir)
-        self.env_backup = {k: os.environ.get(k) for k in
-                           ("BANTAY_AGENT_BIN", "BANTAY_ISOLATION_VERIFIED", "BANTAY_FAKE_AGENT", "BANTAY_TREE_WRAPPER",
-                            "FAKE_AGENT_MODE", "FAKE_QA_STATE", "BANTAY_RUN_BUDGET_USD",
-                            "FAKE_IMPL_ATTEMPT")}
-        os.environ["BANTAY_AGENT_BIN"] = str(self.fake)
-        os.environ["BANTAY_FAKE_AGENT"] = "1"  # a controlled fake, not a real agent
-        os.environ["BANTAY_TREE_WRAPPER"] = "none"  # fakes run without the process-tree wrapper (CI-safe)
+        self.env_backup = {k: os.environ.get(k) for k in self.KEYS}
+        self.executor = FakeExecutor(contained=False)  # CI-safe default; containment tests opt in
+        al.install_test_executor(self.executor)
         os.environ.pop("FAKE_IMPL_ATTEMPT", None)
         os.environ["FAKE_QA_STATE"] = str(self.bindir / "qa-state")
         os.environ.pop("BANTAY_RUN_BUDGET_USD", None)
 
     def tearDown(self):
+        al.install_test_executor(None)
         for k, v in self.env_backup.items():
             if v is None:
                 os.environ.pop(k, None)
@@ -206,7 +226,6 @@ class ScopeTests(unittest.TestCase):
 class CommandTests(unittest.TestCase):
     def test_command_carries_budget_and_role_tool_scope(self):
         prof = al.PROFILES["requirements-analyst"]
-        os.environ["BANTAY_ISOLATION_VERIFIED"] = "1"  # checks the command shape only; nothing is executed
         cmd = al.agent_command("p", prof, 0.75)
         self.assertIn("--max-budget-usd", cmd)
         self.assertEqual(cmd[cmd.index("--max-budget-usd") + 1], "0.75")
@@ -218,10 +237,9 @@ class CommandTests(unittest.TestCase):
 
     def test_qa_and_implementer_have_a_shell_to_produce_evidence(self):
         # Without Bash a QA reviewer can only read; it returned BLOCKED and the defect loop spent money on it.
-        from agent_layer import PROFILES
-        self.assertIn("Bash", PROFILES["independent-context-qa-reviewer"].allowed_tools)
-        self.assertIn("Bash", PROFILES["implementation-engineer"].allowed_tools)
-        self.assertNotIn("Bash", PROFILES["requirements-analyst"].allowed_tools)
+        self.assertIn("Bash", al.PROFILES["independent-context-qa-reviewer"].allowed_tools)
+        self.assertIn("Bash", al.PROFILES["implementation-engineer"].allowed_tools)
+        self.assertNotIn("Bash", al.PROFILES["requirements-analyst"].allowed_tools)
 
     def test_qa_profile_cannot_edit(self):
         prof = al.PROFILES["independent-context-qa-reviewer"]
@@ -237,7 +255,7 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(al.classify_outer({"is_error": True, "result": "boom"}), "error")
 
 
-# ---------- invocation through the fake binary ----------
+# ---------- invocation through the injected fake ----------
 
 class InvocationTests(FakeBinMixin, unittest.TestCase):
     def invoke(self, mode, timeout=None):
@@ -271,11 +289,10 @@ class InvocationTests(FakeBinMixin, unittest.TestCase):
         os.environ["FAKE_AGENT_SLEEP"] = "30"
         res = self.invoke("timeout", timeout=1)
         self.assertEqual(res.status, "timeout")
-        os.environ.pop("FAKE_AGENT_SLEEP", None)
 
-    def test_missing_binary_is_a_hard_error(self):
-        os.environ["BANTAY_AGENT_BIN"] = "/nonexistent/agent-binary"
-        with self.assertRaises(al.AgentError):
+    def test_missing_binary_is_refused_before_any_call(self):  # not reported as an agent error
+        self.executor.program = ["/nonexistent/agent-binary"]
+        with self.assertRaises(al.AgentRefused):
             self.invoke("happy")
 
 
@@ -293,10 +310,11 @@ class ResumeAndBudgetTests(FakeBinMixin, unittest.TestCase):
         exp = {"role": prof.role, "task": "T-X", "stage": "analysis"}
         first = al.guarded_invoke(store, "analysis-1", repo, prof, prompt, repo, exp, digest, runtime / "raw")
         self.assertFalse(first["resumed"])
-        os.environ["BANTAY_AGENT_BIN"] = "/nonexistent/binary"  # if it ran again, this would fail
+        self.executor.program = ["/nonexistent/binary"]  # if it ran again, this would fail
         again = al.guarded_invoke(store, "analysis-1", repo, prof, prompt, repo, exp, digest, runtime / "raw")
         self.assertTrue(again["resumed"])
         self.assertEqual(again["status"], "completed")
+        self.assertEqual(self.executor.calls, 1)
 
     def test_changed_input_is_not_treated_as_resume(self):
         repo = make_agent_repo()
@@ -317,10 +335,10 @@ class ResumeAndBudgetTests(FakeBinMixin, unittest.TestCase):
         store = al.AttemptStore(runtime, "T-X")
         os.environ["BANTAY_RUN_BUDGET_USD"] = "0.50"  # per-call budget is 1.00
         prof = al.PROFILES["requirements-analyst"]
-        os.environ["BANTAY_AGENT_BIN"] = "/nonexistent/binary"
         with self.assertRaises(al.BudgetExceeded):
             al.guarded_invoke(store, "analysis-1", repo, prof, "p", repo,
                               {"role": prof.role, "task": "T-X", "stage": "analysis"}, "d", runtime / "raw")
+        self.assertEqual(self.executor.calls, 0)
 
     def test_spent_budget_is_summed_from_attempts(self):
         repo = make_agent_repo()
@@ -579,6 +597,17 @@ class DelegationIntegrationTests(FakeBinMixin, unittest.TestCase):
         data = json.loads((self.repo / "engineering" / "checkpoint.json").read_text())
         self.assertEqual(data["completed"], [])
 
+    def test_corrupt_attempt_history_blocks_the_task_and_is_not_overwritten(self):  # Phase 3
+        attempts = self.repo / "engineering" / "runtime" / "attempts" / "T-X"
+        attempts.mkdir(parents=True)
+        corrupt = attempts / "analysis-1.json"
+        corrupt.write_text("{broken")
+        self.mode("happy")
+        code, out = self.go()
+        self.assertNotEqual(self.status(), "done", out)
+        self.assertEqual(corrupt.read_text(), "{broken")  # never silently replaced
+        self.assertEqual(self.executor.calls, 0)  # no agent call while spend is unknown
+
     def test_delegation_can_be_switched_off(self):
         os.environ["BANTAY_DELEGATE"] = "0"
         code, out = self.go()
@@ -587,75 +616,119 @@ class DelegationIntegrationTests(FakeBinMixin, unittest.TestCase):
         os.environ.pop("BANTAY_DELEGATE", None)
 
 
+@unittest.skip("not run: production refuses real agent execution, because no enforced runtime attestation exists. "
+               "Enable only after AUTH-RUNTIME-ISOLATION is resolved and the runtime probe passes.")
 class RealAgentSmokeTests(unittest.TestCase):
-    """Calls the real claude binary. Runs only when BANTAY_REAL_AGENT_SMOKE=1 (uses account quota)."""
-
-    @unittest.skipUnless(os.environ.get("BANTAY_REAL_AGENT_SMOKE") == "1" and os.environ.get("BANTAY_ISOLATION_VERIFIED") == "1", "real agent smoke not authorised: needs BANTAY_REAL_AGENT_SMOKE=1 and BANTAY_ISOLATION_VERIFIED=1")
     def test_real_claude_returns_structured_result(self):
-        proc = subprocess.run(["claude", "-p", "Reply with exactly: SMOKE-OK", "--output-format", "json",
-                               "--no-session-persistence", "--max-budget-usd", "0.25"],
-                              capture_output=True, text=True, timeout=240)
-        data = json.loads(proc.stdout)
-        self.assertFalse(data.get("is_error"), data.get("result"))
-        self.assertEqual(data.get("result", "").strip(), "SMOKE-OK")
+        pass
 
 
-if __name__ == "__main__":
-    unittest.main()
+# ---------- production gate: refuses every real-agent call ----------
 
-
-class FailClosedIsolationTests(unittest.TestCase):
-    """The real claude binary must be refused unless the isolation flag is set. Fake agents are unaffected."""
+class ProductionGateTests(unittest.TestCase):
+    """Production refuses every real-agent call, whatever the environment says. No executor is injected here."""
 
     def setUp(self):
-        self.saved = {k: os.environ.pop(k, None) for k in ("BANTAY_AGENT_BIN", "BANTAY_ISOLATION_VERIFIED",
-                                                            "BANTAY_FAKE_AGENT", "BANTAY_TREE_WRAPPER")}
+        self.saved = {k: os.environ.get(k) for k in GATE_VARS + ("FAKE_AGENT_MODE",)}
+        for k in self.saved:
+            os.environ.pop(k, None)
+        al.install_test_executor(None)
+        self.tmp = Path(tempfile.mkdtemp(prefix="gate-"))
+        self.sentinel = self.tmp / "EXECUTED"
+        self.exe = self.tmp / "real-looking-claude"
+        self.exe.write_text(f"#!/bin/sh\n: > {shlex.quote(str(self.sentinel))}\nprintf '%s' '{{}}'\n")
+        self.exe.chmod(self.exe.stat().st_mode | stat.S_IEXEC)
+        self.repo = make_agent_repo()
+        self.store = al.AttemptStore(self.repo / "rt", "T-X")
+        self.prof = al.PROFILES["requirements-analyst"]
+        self.prompt = al.build_prompt(self.repo, self.prof, task(), "analysis", {})
 
     def tearDown(self):
+        al.install_test_executor(None)
         for k, v in self.saved.items():
             if v is None:
                 os.environ.pop(k, None)
             else:
                 os.environ[k] = v
 
-    def test_real_agent_refused_without_isolation_flag(self):
-        from agent_layer import AgentError, agent_command, PROFILES
-        with self.assertRaises(AgentError) as ctx:
-            agent_command("p", PROFILES["requirements-analyst"], 1.0)
-        self.assertIn("refused", str(ctx.exception))
+    def call(self):
+        return al.guarded_invoke(self.store, "analysis-1", self.repo, self.prof, self.prompt, self.repo,
+                                 CTX, "dig", self.repo / "raw")
 
-    def test_real_agent_allowed_only_with_explicit_flag(self):
-        from agent_layer import agent_command, PROFILES
-        os.environ["BANTAY_ISOLATION_VERIFIED"] = "1"
-        cmd = agent_command("p", PROFILES["requirements-analyst"], 1.0)
-        self.assertEqual(cmd[0], "claude")
+    def assert_refused_without_execution(self):
+        with self.assertRaises(al.AgentRefused):
+            self.call()
+        self.assertFalse(self.sentinel.exists(), "a real-looking executable was started")
+        rec = self.store.read("analysis-1")
+        self.assertEqual(rec["status"], "refused")
+        self.assertFalse(rec["invoked"])
+        self.assertEqual(self.store.spent(), 0.0)  # refused before any call: no cost
 
-    def test_fake_agent_binary_needs_no_isolation_flag(self):
-        from agent_layer import agent_command, PROFILES
-        os.environ["BANTAY_AGENT_BIN"] = "/bin/true"
+    def test_default_executor_is_the_refusing_one(self):
+        self.assertIsInstance(al._EXECUTOR, al.RefusingExecutor)
+
+    def test_refuses_with_no_environment(self):
+        self.assert_refused_without_execution()
+
+    def test_fake_marker_alone_cannot_authorize_a_real_executable(self):  # regression: BANTAY_FAKE_AGENT
         os.environ["BANTAY_FAKE_AGENT"] = "1"
-        self.assertEqual(agent_command("p", PROFILES["requirements-analyst"], 1.0)[0], "/bin/true")
+        os.environ["BANTAY_AGENT_BIN"] = str(self.exe)
+        self.assert_refused_without_execution()
 
-    def test_custom_binary_without_fake_marker_is_treated_as_real(self):  # closes the gate bypass
-        from agent_layer import AgentError, agent_command, PROFILES
-        os.environ["BANTAY_AGENT_BIN"] = "/usr/local/bin/claude"  # a real binary under another name
-        with self.assertRaises(AgentError):
-            agent_command("p", PROFILES["requirements-analyst"], 1.0)
+    def test_custom_binary_override_cannot_bypass_the_gate(self):  # regression: BANTAY_AGENT_BIN
+        os.environ["BANTAY_AGENT_BIN"] = str(self.exe)
+        self.assert_refused_without_execution()
 
-    def test_containment_cannot_be_disabled_for_real_agents(self):
-        from agent_layer import AgentError, tree_wrapper
+    def test_isolation_flag_alone_cannot_enable_real_execution(self):  # regression: BANTAY_ISOLATION_VERIFIED
+        os.environ["BANTAY_ISOLATION_VERIFIED"] = "1"
+        self.assert_refused_without_execution()
+
+    def test_containment_none_cannot_disable_containment(self):  # regression: BANTAY_TREE_WRAPPER=none
         os.environ["BANTAY_TREE_WRAPPER"] = "none"
-        os.environ["BANTAY_AGENT_BIN"] = "/usr/local/bin/claude"
-        with self.assertRaises(AgentError):
-            tree_wrapper()
+        os.environ["BANTAY_AGENT_BIN"] = str(self.exe)
+        self.assert_refused_without_execution()
+
+    def test_all_bypass_variables_together_still_refuse(self):  # combined bypass, not one variable at a time
+        os.environ.update({"BANTAY_FAKE_AGENT": "1", "BANTAY_AGENT_BIN": str(self.exe),
+                           "BANTAY_ISOLATION_VERIFIED": "1", "BANTAY_TREE_WRAPPER": "none",
+                           "FAKE_AGENT_MODE": "happy"})
+        self.assert_refused_without_execution()
+
+    def test_production_modules_do_not_read_gate_variables(self):  # no env switch exists in production
+        for name in ("agent_layer.py", "agent_pipeline.py", "engineering_orchestrator.py"):
+            text = (SCRIPTS / name).read_text(encoding="utf-8")
+            for var in GATE_VARS + ("FAKE_AGENT_MODE",):
+                self.assertNotIn(var, text, f"{name} mentions {var}")
+
+    def test_only_test_doubles_can_be_injected(self):
+        with self.assertRaises(TypeError):
+            al.install_test_executor(al.RefusingExecutor())
+        with self.assertRaises(TypeError):
+            al.install_test_executor(object())
+        with self.assertRaises(TypeError):
+            al.install_test_executor("claude")
+        self.assertIsInstance(al._EXECUTOR, al.RefusingExecutor)
+
+    def test_injected_fake_still_runs_in_the_harness(self):  # the test harness keeps its fake path
+        al.install_test_executor(FakeExecutor(contained=False))
+        os.environ["FAKE_AGENT_MODE"] = "happy"
+        res = self.call()
+        self.assertEqual(res["status"], "completed")
+        self.assertFalse(self.sentinel.exists())  # the fake ran, not the real-looking executable
+
+    def test_refused_call_releases_its_reservation(self):
+        with self.assertRaises(al.AgentRefused):
+            self.call()
+        self.assertEqual(self.store.spent(), 0.0)
 
 
 class ScopeBaseTests(unittest.TestCase):
     """Regression: a base that moved after the agent branch was created must not count as out-of-scope work."""
 
     def test_moved_base_is_not_counted_as_agent_change(self):
-        import subprocess, tempfile
+        import tempfile
         d = Path(tempfile.mkdtemp())
+
         def g(*a):
             return subprocess.run(["git", "-C", str(d), "-c", "user.email=t@t", "-c", "user.name=t", *a],
                                   capture_output=True, text=True, check=True).stdout.strip()
@@ -670,27 +743,180 @@ class ScopeBaseTests(unittest.TestCase):
         scope_base = g("merge-base", "agent/T-x", "main")
         self.assertEqual(scope_base, base_at_branch)  # the branch diverged at the old base
         self.assertEqual(al.changed_files(d, scope_base), ["agent.py"])  # not runner.py
-        # the old behaviour (diff against the moved base) would have flagged runner.py as out of scope
-        self.assertIn("runner.py", al.changed_files(d, "main"))
+        self.assertIn("runner.py", al.changed_files(d, "main"))  # the moved base would flag it
 
 
-class RefusedAttemptRecordTests(unittest.TestCase):
-    """A refused real-agent call must not leave a running reservation behind."""
+# ---------- fail-closed budget accounting ----------
 
-    def test_refused_call_releases_its_reservation(self):
-        import tempfile
-        from agent_layer import AttemptStore, PROFILES, guarded_invoke, AgentError
-        os.environ.pop("BANTAY_AGENT_BIN", None)
-        os.environ.pop("BANTAY_ISOLATION_VERIFIED", None)
-        tmp = Path(tempfile.mkdtemp())
-        store = AttemptStore(tmp, "T-r")
-        with self.assertRaises(AgentError):
-            guarded_invoke(store, "qa-1", tmp, PROFILES["independent-context-qa-reviewer"], "p", tmp,
-                           {"role": "x", "task": "T-r", "stage": "qa"}, "dig", tmp / "raw")
-        rec = store.read("qa-1")
-        self.assertEqual(rec["status"], "refused")
-        self.assertEqual(store.spent(), 0.0)  # no reservation left counting against the budget
+class ValidCostTests(unittest.TestCase):
+    def test_only_finite_non_negative_numbers_are_costs(self):  # Phase 3
+        for bad in (float("nan"), float("inf"), float("-inf"), -1, -0.01, True, False, "1.0", None, [], {}):
+            self.assertIsNone(al.valid_cost(bad), repr(bad))
+        self.assertEqual(al.valid_cost(0), 0.0)
+        self.assertEqual(al.valid_cost(2.5), 2.5)
+        self.assertEqual(al.valid_cost(1), 1.0)
 
+
+class BudgetIntegrityTests(FakeBinMixin, unittest.TestCase):
+    def reported(self, token, budget=1.0):
+        self.mode("reported_cost")
+        os.environ["FAKE_REPORTED_COST_JSON"] = token
+        repo = make_agent_repo()
+        prof = al.RoleProfile("requirements-analyst", "requirements-analyst.md", ("Read", "Glob", "Grep"),
+                              writes_code=False, timeout_seconds=30, budget_usd=budget)
+        prompt = al.build_prompt(repo, prof, task(), "analysis", {})
+        return al.invoke_agent(repo, prof, prompt, repo, CTX, repo / "raw", budget)
+
+    def test_invalid_reported_costs_keep_the_full_reservation(self):  # Phase 3: invalid is not a known cost
+        for token in ("NaN", "Infinity", "-Infinity", "-1", '"1.0"', "true", "false", "null"):
+            with self.subTest(token=token):
+                res = self.reported(token, budget=1.0)
+                self.assertEqual(res.status, "completed")
+                self.assertFalse(res.cost_known)
+                self.assertEqual(res.cost_usd, 1.0)
+
+    def test_missing_cost_and_malformed_output_keep_the_reservation(self):
+        self.mode("no_cost")
+        repo = make_agent_repo()
+        prof = al.PROFILES["requirements-analyst"]
+        prompt = al.build_prompt(repo, prof, task(), "analysis", {})
+        res = al.invoke_agent(repo, prof, prompt, repo, CTX, repo / "raw", 1.0)
+        self.assertFalse(res.cost_known)
+        self.assertEqual(res.cost_usd, 1.0)
+        self.mode("malformed")
+        res = al.invoke_agent(repo, prof, prompt, repo, CTX, repo / "raw", 1.0)
+        self.assertEqual(res.status, "error")
+        self.assertEqual(res.cost_usd, 1.0)
+
+    def test_reported_cost_above_the_reservation_is_accounted_exactly(self):  # Phase 3
+        res = self.reported("2.5", budget=1.0)
+        self.assertTrue(res.cost_known)
+        self.assertEqual(res.cost_usd, 2.5)
+        repo = make_agent_repo()
+        store = al.AttemptStore(repo / "rt", "T-X")
+        self.mode("reported_cost")
+        os.environ["FAKE_REPORTED_COST_JSON"] = "2.5"
+        prof = al.PROFILES["requirements-analyst"]
+        prompt = al.build_prompt(repo, prof, task(), "analysis", {})
+        al.guarded_invoke(store, "analysis-1", repo, prof, prompt, repo, CTX, "d", repo / "raw")
+        self.assertEqual(store.spent(), 2.5)
+
+    def test_reported_zero_cost_is_a_valid_known_cost(self):
+        res = self.reported("0", budget=1.0)
+        self.assertTrue(res.cost_known)
+        self.assertEqual(res.cost_usd, 0.0)
+
+    def test_run_budget_must_be_finite_and_positive(self):  # Phase 3
+        for bad in ("nan", "inf", "-inf", "1e400", "0", "-1", "abc", ""):
+            with self.subTest(value=bad):
+                os.environ["BANTAY_RUN_BUDGET_USD"] = bad
+                with self.assertRaises(al.AgentError):
+                    al.run_budget_cap()
+        os.environ.pop("BANTAY_RUN_BUDGET_USD", None)
+        self.assertEqual(al.run_budget_cap(), 6.0)
+
+    def test_corrupt_history_refuses_further_invocations_and_keeps_the_file(self):  # Phase 3
+        repo = make_agent_repo()
+        store = al.AttemptStore(repo / "rt", "T-X")
+        corrupt = store.dir / "analysis-1.json"
+        corrupt.write_text("{not json", encoding="utf-8")
+        prof = al.PROFILES["requirements-analyst"]
+        with self.assertRaises(al.BudgetIntegrityError):
+            al.guarded_invoke(store, "analysis-1", repo, prof, "p", repo, CTX, "d", repo / "raw")
+        with self.assertRaises(al.BudgetIntegrityError):
+            store.spent()
+        self.assertEqual(corrupt.read_text(encoding="utf-8"), "{not json")
+        self.assertEqual(self.executor.calls, 0)
+
+    def test_corrupt_record_in_another_attempt_blocks_the_budget_sum(self):  # corrupt is never zero
+        repo = make_agent_repo()
+        store = al.AttemptStore(repo / "rt", "T-X")
+        store.write("good", {"status": "completed", "cost_usd": 0.4})
+        (store.dir / "damaged.json").write_text("garbage", encoding="utf-8")
+        with self.assertRaises(al.BudgetIntegrityError):
+            store.spent()
+
+    def test_invalid_records_are_never_counted_as_zero(self):  # Phase 3: each malformed shape must raise
+        bad_records = [
+            "[]", '"x"', "42",
+            '{"status": "completed"}',
+            '{"status": "completed", "cost_usd": -1}',
+            '{"status": "completed", "cost_usd": true}',
+            '{"status": "completed", "cost_usd": "1"}',
+            '{"status": "completed", "cost_usd": NaN}',
+            '{"status": "completed", "cost_usd": Infinity}',
+            '{"status": "mystery", "cost_usd": 0.1}',
+            '{"status": "running"}',
+            '{"status": "running", "reserved_usd": "1"}',
+            '{"status": "refused", "cost_usd": 1.0, "invoked": false}',
+            '{"status": "refused", "cost_usd": 0, "invoked": true}',
+            '{"cost_usd": 0.1}',
+        ]
+        repo = make_agent_repo()
+        store = al.AttemptStore(repo / "rt", "T-X")
+        for text in bad_records:
+            with self.subTest(record=text):
+                (store.dir / "bad.json").write_text(text, encoding="utf-8")
+                with self.assertRaises(al.BudgetIntegrityError):
+                    store.spent()
+                with self.assertRaises(al.BudgetIntegrityError):
+                    al.spent_since(repo / "rt", "2000-01-01T00:00:00Z")
+        (store.dir / "bad.json").unlink()
+
+    def test_corrupt_record_at_the_attempt_key_blocks_that_attempt(self):
+        repo = make_agent_repo()
+        store = al.AttemptStore(repo / "rt", "T-X")
+        (store.dir / "analysis-1.json").write_text('{"status":"completed"}', encoding="utf-8")
+        prof = al.PROFILES["requirements-analyst"]
+        with self.assertRaises(al.BudgetIntegrityError):
+            al.guarded_invoke(store, "analysis-1", repo, prof, "p", repo, CTX, "d", repo / "raw")
+        self.assertEqual(self.executor.calls, 0)
+
+    def test_legitimate_zero_cost_refusal_counts_as_zero(self):  # preserved: refused before invocation
+        repo = make_agent_repo()
+        store = al.AttemptStore(repo / "rt", "T-X")
+        store.write("analysis-1", {"status": "refused", "cost_usd": 0.0, "invoked": False, "reason": "gate"})
+        self.assertEqual(store.spent(), 0.0)
+
+    def test_stale_reservation_is_counted_exactly_once(self):  # Phase 3: no double count after archive
+        repo = make_agent_repo()
+        store = al.AttemptStore(repo / "rt", "T-X")
+        prof = al.PROFILES["requirements-analyst"]
+        store.write("analysis-1", {"status": "running", "reserved_usd": 1.0, "started": "2000-01-01T00:00:00Z",
+                                   "input_digest": "old", "role": prof.role})
+        self.mode("happy")
+        res = al.guarded_invoke(store, "analysis-1", repo, prof, "p", repo, CTX, "dig2", repo / "raw")
+        archived = list(store.dir.glob("analysis-1.stale-*.json"))
+        self.assertEqual(len(archived), 1)
+        self.assertEqual(json.loads(archived[0].read_text())["cost_usd"], 1.0)
+        self.assertEqual(store.spent(), 1.0 + res["cost_usd"])  # the archive and the new record, once each
+
+    def test_two_archives_in_the_same_second_both_stay_counted(self):  # no overwrite, no under-count
+        from unittest import mock
+        repo = make_agent_repo()
+        store = al.AttemptStore(repo / "rt", "T-X")
+        rec = {"status": "running", "reserved_usd": 1.0, "started": "2000-01-01T00:00:00Z"}
+        with mock.patch.object(al.time, "strftime", return_value="20000101T000000"):
+            store.write("analysis-1", dict(rec))
+            al._archive_running(store, "analysis-1", rec)
+            store.write("analysis-1", dict(rec))
+            al._archive_running(store, "analysis-1", rec)
+        self.assertEqual(len(list(store.dir.glob("analysis-1.stale-*.json"))), 2)
+        store.write("analysis-1", {"status": "refused", "cost_usd": 0.0, "invoked": False})
+        self.assertEqual(store.spent(), 2.0)
+
+    def test_refusal_before_spawn_is_not_charged(self):  # refused is pre-spawn only
+        self.executor.program = ["/nonexistent/agent-binary"]
+        repo = make_agent_repo()
+        store = al.AttemptStore(repo / "rt", "T-X")
+        prof = al.PROFILES["requirements-analyst"]
+        with self.assertRaises(al.AgentRefused):
+            al.guarded_invoke(store, "analysis-1", repo, prof, "p", repo, CTX, "d", repo / "raw")
+        self.assertEqual(store.spent(), 0.0)
+        self.assertFalse(store.read("analysis-1")["invoked"])
+
+
+# ---------- process containment, timeouts, interruption ----------
 
 def _marker_alive() -> bool:
     """True if a process with this run's marker command line exists (checked from the host, across namespaces)."""
@@ -713,8 +939,18 @@ def _wait_gone(timeout=10.0) -> bool:
     return False
 
 
-def wrapper_available_here() -> bool:
-    return al.wrapper_available()
+def _kill_marker_processes() -> None:
+    """Test cleanup only: kill leftover fake grandchildren whose argv is exactly this run's marker."""
+    marker = os.environ.get("FAKE_CHILD_MARKER", "")
+    if not marker:
+        return
+    target = b"sleep\x00" + marker.encode() + b"\x00"
+    for p in Path("/proc").glob("[0-9]*"):
+        try:
+            if (p / "cmdline").read_bytes() == target:
+                os.kill(int(p.name), signal.SIGKILL)
+        except OSError:
+            continue
 
 
 class ReliabilityTests(FakeBinMixin, unittest.TestCase):
@@ -723,17 +959,13 @@ class ReliabilityTests(FakeBinMixin, unittest.TestCase):
 
     def setUp(self):
         super().setUp()
-        self.env_extra = {k: os.environ.get(k) for k in ("FAKE_AGENT_SLEEP", "FAKE_CHILD_MARKER")}
         os.environ["FAKE_AGENT_SLEEP"] = "60"
         # unique per test, digits only: `sleep` must accept it as a number
         os.environ["FAKE_CHILD_MARKER"] = f"4003.{os.getpid()}{time.time_ns() % 1000:03d}"
+        self.executor.contained = wrapper_available_here()  # real containment wherever namespaces start
 
     def tearDown(self):
-        for k, v in self.env_extra.items():
-            if v is None:
-                os.environ.pop(k, None)
-            else:
-                os.environ[k] = v
+        _kill_marker_processes()
         super().tearDown()
 
     def run_mode(self, mode, timeout=1, budget=1.0):
@@ -742,16 +974,29 @@ class ReliabilityTests(FakeBinMixin, unittest.TestCase):
         prof = al.RoleProfile("requirements-analyst", "requirements-analyst.md", ("Read", "Glob", "Grep"),
                               writes_code=False, timeout_seconds=timeout, budget_usd=budget)
         prompt = al.build_prompt(repo, prof, task(), "analysis", {})
-        res = al.invoke_agent(repo, prof, prompt, repo, {"role": prof.role, "task": "T-X", "stage": "analysis"},
-                              repo / "raw", budget)
+        res = al.invoke_agent(repo, prof, prompt, repo, CTX, repo / "raw", budget)
         return res, prof, repo
 
-    @unittest.skipUnless(wrapper_available_here(), "process-tree wrapper (unshare) cannot start here; containment tests need it")
+    @unittest.skipUnless(wrapper_available_here(), "process-tree wrapper (unshare) cannot start here; containment test needs it")
     def test_timeout_kills_every_descendant(self):  # B
-        os.environ["BANTAY_TREE_WRAPPER"] = "auto"  # real containment, not the fake-only bypass
+        self.executor.contained = True
         res, _, _ = self.run_mode("timeout_child")
         self.assertEqual(res.status, "timeout")
         self.assertTrue(_wait_gone(), "a grandchild survived the agent timeout")
+
+    @unittest.skipUnless(wrapper_available_here(), "process-tree wrapper (unshare) cannot start here; containment test needs it")
+    def test_detached_descendant_dies_with_its_namespace(self):  # B: the namespace, not the process group
+        self.executor.contained = True
+        res, _, _ = self.run_mode("timeout_detached")
+        self.assertEqual(res.status, "timeout")
+        self.assertTrue(_wait_gone(15), "a detached grandchild survived the namespace kill")
+
+    def test_uncontained_run_does_not_stop_a_detached_descendant(self):  # documents the limit of group-kill alone
+        self.executor.contained = False
+        res, _, _ = self.run_mode("timeout_detached")
+        self.assertEqual(res.status, "timeout")
+        self.assertTrue(_marker_alive(), "expected the detached grandchild to survive without containment")
+        _kill_marker_processes()
 
     def test_timeout_keeps_partial_output(self):  # A
         res, _, _ = self.run_mode("timeout_child")
@@ -776,12 +1021,12 @@ class ReliabilityTests(FakeBinMixin, unittest.TestCase):
         self.assertFalse(res.cost_known)
         self.assertEqual(res.cost_usd, 1.0)
 
-    @unittest.skipUnless(wrapper_available_here(), "process-tree wrapper (unshare) cannot start here; containment tests need it")
-    def test_runner_sigkill_takes_the_agent_tree_down(self):  # C: runner termination
-        os.environ["BANTAY_TREE_WRAPPER"] = "auto"
+    @unittest.skipUnless(wrapper_available_here(), "process-tree wrapper (unshare) cannot start here; containment test needs it")
+    def test_runner_sigkill_takes_the_agent_tree_down(self):  # C: runner termination after startup
         self.mode("timeout_child")
         code = ("import sys, pathlib; sys.path.insert(0, %r); import agent_layer as al; "
-                "al.run_tree([%r, '-p', 'x'], pathlib.Path('.'), 120)") % (str(SCRIPTS), str(self.fake))
+                "al.contained_run([sys.executable, '-I', %r, '-p', 'x'], pathlib.Path('.'), 120, al.auto_wrapper())"
+                ) % (str(SCRIPTS), str(FAKE_SCRIPT))
         runner = subprocess.Popen([sys.executable, "-c", code], env=dict(os.environ))
         end = time.time() + 15
         while time.time() < end and not _marker_alive():
@@ -791,31 +1036,18 @@ class ReliabilityTests(FakeBinMixin, unittest.TestCase):
         runner.wait()
         self.assertTrue(_wait_gone(15), "the agent tree survived the runner being killed")
 
-    def test_missing_executable_is_refused_with_no_cost(self):  # C: refusal before invocation
-        os.environ["BANTAY_AGENT_BIN"] = "/nonexistent/agent-binary"
-        repo = make_agent_repo()
-        prof = al.PROFILES["requirements-analyst"]
-        store = al.AttemptStore(repo / "rt", "T-X")
-        with self.assertRaises(al.AgentError):
-            al.guarded_invoke(store, "analysis-1", repo, prof, "p", repo, {"role": prof.role, "task": "T-X", "stage": "analysis"},
-                              "dig", repo / "raw")
-        rec = store.read("analysis-1")
-        self.assertEqual(rec["status"], "refused")
-        self.assertEqual(store.spent(), 0.0)
-
     def test_interrupted_attempt_is_charged_and_never_reused(self):  # C, D
         from unittest import mock
         repo = make_agent_repo()
         prof = al.PROFILES["requirements-analyst"]
         store = al.AttemptStore(repo / "rt", "T-X")
-        ctx = {"role": prof.role, "task": "T-X", "stage": "analysis"}
         with mock.patch.object(al, "invoke_agent", side_effect=KeyboardInterrupt):
             with self.assertRaises(KeyboardInterrupt):
-                al.guarded_invoke(store, "analysis-1", repo, prof, "p", repo, ctx, "dig", repo / "raw")
+                al.guarded_invoke(store, "analysis-1", repo, prof, "p", repo, CTX, "dig", repo / "raw")
         self.assertEqual(store.read("analysis-1")["status"], "interrupted")
         self.assertEqual(store.spent(), 1.0)  # full reservation charged
         self.mode("happy")
-        out = al.guarded_invoke(store, "analysis-1", repo, prof, "p", repo, ctx, "dig", repo / "raw")
+        out = al.guarded_invoke(store, "analysis-1", repo, prof, "p", repo, CTX, "dig", repo / "raw")
         self.assertFalse(out["resumed"])  # the interrupted attempt was not reused
 
     def test_timed_out_attempt_is_never_reused_as_completed(self):  # C
@@ -823,46 +1055,110 @@ class ReliabilityTests(FakeBinMixin, unittest.TestCase):
         prof = al.RoleProfile("requirements-analyst", "requirements-analyst.md", ("Read", "Glob", "Grep"),
                               writes_code=False, timeout_seconds=1, budget_usd=1.0)
         store = al.AttemptStore(repo / "rt", "T-X")
-        ctx = {"role": prof.role, "task": "T-X", "stage": "analysis"}
         prompt = al.build_prompt(repo, prof, task(), "analysis", {})
         self.mode("timeout_child")
-        first = al.guarded_invoke(store, "analysis-1", repo, prof, prompt, repo, ctx, "dig", repo / "raw")
+        first = al.guarded_invoke(store, "analysis-1", repo, prof, prompt, repo, CTX, "dig", repo / "raw")
         self.assertEqual(first["status"], "timeout")
         _wait_gone()
         self.mode("happy")
-        second = al.guarded_invoke(store, "analysis-1", repo, prof, prompt, repo, ctx, "dig", repo / "raw")
+        second = al.guarded_invoke(store, "analysis-1", repo, prof, prompt, repo, CTX, "dig", repo / "raw")
         self.assertFalse(second["resumed"])
         self.assertEqual(second["status"], "completed")
 
-    def test_stale_running_attempt_is_archived_and_still_counted(self):  # C, D
-        repo = make_agent_repo()
-        prof = al.PROFILES["requirements-analyst"]
-        store = al.AttemptStore(repo / "rt", "T-X")
-        store.write("analysis-1", {"status": "running", "reserved_usd": 1.0, "started": "2000-01-01T00:00:00Z",
-                                   "input_digest": "old", "role": prof.role})
-        self.mode("happy")
-        ctx = {"role": prof.role, "task": "T-X", "stage": "analysis"}
-        al.guarded_invoke(store, "analysis-1", repo, prof, "p", repo, ctx, "dig2", repo / "raw")
-        archived = list(store.dir.glob("analysis-1.stale-*.json"))
-        self.assertEqual(len(archived), 1)
-        self.assertEqual(json.loads(archived[0].read_text())["cost_usd"], 1.0)
-        self.assertGreaterEqual(store.spent(), 1.0)  # the reservation is still counted
-
     def test_run_cap_counts_timeouts_and_stops_further_calls(self):  # D
         os.environ["BANTAY_RUN_BUDGET_USD"] = "2.0"
-        try:
-            repo = make_agent_repo()
-            prof = al.RoleProfile("requirements-analyst", "requirements-analyst.md", ("Read", "Glob", "Grep"),
-                                  writes_code=False, timeout_seconds=1, budget_usd=1.0)
-            store = al.AttemptStore(repo / "rt", "T-X")
-            ctx = {"role": prof.role, "task": "T-X", "stage": "analysis"}
-            self.mode("timeout_child")
-            al.guarded_invoke(store, "a-1", repo, prof, "p", repo, ctx, "d1", repo / "raw")
-            al.guarded_invoke(store, "a-2", repo, prof, "p", repo, ctx, "d2", repo / "raw")
-            with self.assertRaises(al.BudgetExceeded):
-                al.guarded_invoke(store, "a-3", repo, prof, "p", repo, ctx, "d3", repo / "raw")
-            self.assertEqual(store.spent(), 2.0)
-            _wait_gone()
-        finally:
-            os.environ.pop("BANTAY_RUN_BUDGET_USD", None)
+        repo = make_agent_repo()
+        prof = al.RoleProfile("requirements-analyst", "requirements-analyst.md", ("Read", "Glob", "Grep"),
+                              writes_code=False, timeout_seconds=1, budget_usd=1.0)
+        store = al.AttemptStore(repo / "rt", "T-X")
+        self.mode("timeout")
+        al.guarded_invoke(store, "a-1", repo, prof, "p", repo, CTX, "d1", repo / "raw")
+        al.guarded_invoke(store, "a-2", repo, prof, "p", repo, CTX, "d2", repo / "raw")
+        with self.assertRaises(al.BudgetExceeded):
+            al.guarded_invoke(store, "a-3", repo, prof, "p", repo, CTX, "d3", repo / "raw")
+        self.assertEqual(store.spent(), 2.0)
+        self.assertEqual(self.executor.calls, 2)
 
+
+# ---------- parent-death startup race (Phase 2) ----------
+
+RACE_RUNNER = r'''
+import os, pathlib, subprocess, sys, time
+scripts, paused, marker, rel_fd, done_fd, use_wrapper = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4]), int(sys.argv[5]), sys.argv[6] == "1"
+sys.path.insert(0, scripts)
+import agent_layer as al
+
+def hold():
+    # Runs in the child after fork, BEFORE the parent-death protection is armed.
+    pathlib.Path(paused).write_text("paused")
+    os.read(rel_fd, 1)
+
+argv = [sys.executable, "-c", "import pathlib, sys; pathlib.Path(sys.argv[1]).write_text('ran')", marker]
+wrapper = al.auto_wrapper() if use_wrapper else ()
+child = al.contained_spawn(argv, pathlib.Path("."), wrapper, stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, pre_arm=hold, pass_fds=(rel_fd, done_fd))
+time.sleep(600)
+'''
+
+
+def _wait_eof(fd: int, timeout: float) -> bool:
+    """True once every holder of the write end has exited (the pipe reaches end-of-file)."""
+    end = time.time() + timeout
+    while time.time() < end:
+        ready, _, _ = select.select([fd], [], [], 0.2)
+        if ready and os.read(fd, 1) == b"":
+            return True
+    return False
+
+
+class ParentDeathRaceTests(unittest.TestCase):
+    """A runner that dies between fork and the protection being armed must not leave an unprotected child
+    that goes on to start the agent. The child is paused at the exact point of the race, deterministically."""
+
+    def race(self, kill_runner: bool, wrapper: bool):
+        tmp = Path(tempfile.mkdtemp(prefix="race-"))
+        paused, marker = tmp / "paused", tmp / "ran"
+        rel_r, rel_w = os.pipe()
+        done_r, done_w = os.pipe()
+        runner = subprocess.Popen(
+            [sys.executable, "-I", "-c", RACE_RUNNER, str(SCRIPTS), str(paused), str(marker),
+             str(rel_r), str(done_w), "1" if wrapper else "0"],
+            pass_fds=(rel_r, done_w), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        os.close(rel_r)
+        os.close(done_w)
+        try:
+            end = time.time() + 20
+            while not paused.exists() and time.time() < end:
+                time.sleep(0.05)
+            self.assertTrue(paused.exists(), "the child never reached the pause point")
+            if kill_runner:
+                os.kill(runner.pid, signal.SIGKILL)  # the runner dies while the child is unprotected
+                runner.wait(timeout=10)
+            os.write(rel_w, b"x")  # release the child
+            os.close(rel_w)
+            if kill_runner:
+                self.assertTrue(_wait_eof(done_r, 60), "the paused child never exited")
+                self.assertFalse(marker.exists(), "the child started the agent after its runner died")
+            else:
+                end = time.time() + 20
+                while not marker.exists() and time.time() < end:
+                    time.sleep(0.05)
+                self.assertTrue(marker.exists(), "control: with a live runner the child must run")
+        finally:
+            runner.kill()
+            runner.wait()
+            os.close(done_r)
+
+    def test_runner_death_before_protection_stops_the_child(self):  # deterministic race, direct child
+        self.race(kill_runner=True, wrapper=False)
+
+    @unittest.skipUnless(wrapper_available_here(), "process-tree wrapper (unshare) cannot start here; race test needs it")
+    def test_runner_death_before_protection_stops_the_child_inside_the_namespace(self):
+        self.race(kill_runner=True, wrapper=True)
+
+    def test_control_live_runner_lets_the_child_run(self):  # the check does not break the normal path
+        self.race(kill_runner=False, wrapper=False)
+
+
+if __name__ == "__main__":
+    unittest.main()

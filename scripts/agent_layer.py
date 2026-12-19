@@ -21,10 +21,18 @@ What it does NOT trust
 - An agent's own statement that a test passed is never evidence. The runner runs
   the verify commands itself.
 
+Authorization
+- Production never starts a real agent. The default executor refuses every call
+  (AgentRefused), before any process exists and at zero cost, because no enforced
+  runtime attestation exists yet. No environment variable selects, authorizes, or
+  disables an executor. Tests inject a TestDoubleExecutor with install_test_executor().
+
 Environment
-  BANTAY_AGENT_BIN   agent executable. Tests point this at a fake agent. If unset, the real claude
-                     binary is used ONLY when BANTAY_ISOLATION_VERIFIED=1 (otherwise refused).
-  BANTAY_RUN_BUDGET_USD  total spend allowed for one pipeline run (default 6.00)
+  BANTAY_RUN_BUDGET_USD  total spend allowed for one pipeline run (default 6.00; must be finite and > 0)
+
+Containment
+- A PID namespace (unshare --kill-child) plus a race-safe parent-death check. This is
+  process containment only. It is NOT filesystem or network isolation.
 """
 from __future__ import annotations
 
@@ -32,6 +40,7 @@ import ctypes
 import fnmatch
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -186,27 +195,48 @@ def extract_envelope(text: str, expected: dict) -> tuple[dict | None, str]:
 
 
 # ---------- invocation ----------
+#
+# Production never starts an agent. The default executor refuses, because no enforced runtime attestation
+# exists yet (see engineering/agent-runtime-requirements.md). Tests inject a controlled fake through
+# install_test_executor(). No environment variable can select, authorize, or disable an executor.
 
-def is_fake_agent() -> bool:
-    """Only an explicit BANTAY_FAKE_AGENT=1 marks a binary override as a controlled fake. Any other
-    override is treated as a real agent, so it cannot be used to skip the isolation gate."""
-    return os.environ.get("BANTAY_FAKE_AGENT") == "1"
+class AgentRefused(AgentError):
+    """Rejected before any process started: no model call, so no cost."""
+
+
+class Executor:
+    def run(self, argv: list[str], cwd: Path, timeout: float) -> tuple[int | None, str, str, bool]:
+        raise NotImplementedError
+
+
+class RefusingExecutor(Executor):
+    def run(self, argv: list[str], cwd: Path, timeout: float) -> tuple[int | None, str, str, bool]:
+        raise AgentRefused("real-agent execution is refused: no enforced runtime attestation exists. "
+                           "Nothing was started.")
+
+
+class TestDoubleExecutor(Executor):
+    """Base class for controlled fakes. Only subclasses of this may be injected."""
+
+
+_EXECUTOR: Executor = RefusingExecutor()
+
+
+def install_test_executor(executor: Executor | None) -> None:
+    """Test-only injection point. Anything that is not a TestDoubleExecutor is refused, so no real runtime
+    can be enabled through this hook. None restores the refusing default."""
+    global _EXECUTOR
+    if executor is None:
+        _EXECUTOR = RefusingExecutor()
+        return
+    if not isinstance(executor, TestDoubleExecutor):
+        raise TypeError("only a TestDoubleExecutor may be injected; production runs refuse real agents")
+    _EXECUTOR = executor
 
 
 def agent_command(prompt: str, profile: RoleProfile, budget_usd: float) -> list[str]:
-    if is_fake_agent():
-        binary = os.environ.get("BANTAY_AGENT_BIN")
-        if not binary:
-            raise AgentError("BANTAY_FAKE_AGENT=1 requires BANTAY_AGENT_BIN")
-    else:
-        # Fail closed: the real Claude process runs with the owner's account. Until a probe inside a
-        # verified execution boundary exists (attachment b652adb5 §2), it is refused. Setting the flag
-        # is a self-declaration by the operator, not an enforced control.
-        if os.environ.get("BANTAY_ISOLATION_VERIFIED") != "1":
-            raise AgentError("real agent execution refused: no verified isolation boundary. "
-                             "The execution boundary is not yet verified (see the T-13 record).")
-        binary = "claude"
-    return [binary, "-p", prompt, "--output-format", "json", "--no-session-persistence",
+    """The claude argv. The executor decides whether it runs at all; no environment variable chooses the binary."""
+    return ["claude", "-p", prompt, "--output-format", "json", "--no-session-persistence",
             "--max-budget-usd", f"{budget_usd:.2f}",
             "--tools", ",".join(profile.allowed_tools),  # verified: restricts what the agent has at all
             "--permission-mode", "acceptEdits"]
@@ -230,52 +260,54 @@ class AgentResult:
     cost_usd: float = 0.0        # when cost_known is False this is the full reservation (conservative)
     session_id: str = ""
     raw_path: str = ""
-    cost_known: bool = True      # False when the agent did not report an actual cost (timeout, malformed, no cost)
+    cost_known: bool = True      # False when the agent did not report a valid actual cost
 
 
-# Root gets a plain PID namespace. An unprivileged user (e.g. a CI runner) needs its own user namespace,
-# which maps it to uid 0 inside. Neither is an isolation boundary; both only contain the process tree.
-def _auto_wrapper() -> tuple:
+# Process containment. A PID namespace (unshare --kill-child) plus a parent-death signal. This is NOT
+# filesystem or network isolation: the agent can still reach host files and the network.
+_PR_SET_PDEATHSIG = 1
+_LIBC = None
+
+
+def _load_libc():
+    global _LIBC
+    if _LIBC is None:
+        _LIBC = ctypes.CDLL("libc.so.6", use_errno=True)
+    return _LIBC
+
+
+def _arm_parent_death(libc, expected_parent: int) -> None:
+    """Runs in the child after fork and before exec. Race-safe in both orders:
+    - the runner dies before this check: the child was re-parented, so getppid() differs and it exits;
+    - the runner dies after this check: PR_SET_PDEATHSIG delivers SIGKILL.
+    The signal alone is not enough, because it is armed too late when the parent is already gone."""
+    if libc.prctl(_PR_SET_PDEATHSIG, signal.SIGKILL, 0, 0, 0) != 0:
+        os._exit(96)
+    if os.getppid() != expected_parent:
+        os._exit(97)
+
+
+def auto_wrapper() -> tuple:
+    """Root gets a plain PID namespace. An unprivileged user needs its own user namespace (uid 0 inside)."""
     if os.geteuid() == 0:
         return ("unshare", "--pid", "--fork", "--kill-child")
     return ("unshare", "--user", "--map-root-user", "--pid", "--fork", "--kill-child")
 
 
-def tree_wrapper() -> tuple:
-    """The process-tree wrapper. BANTAY_TREE_WRAPPER=none removes it, and only for controlled fake agents."""
-    mode = os.environ.get("BANTAY_TREE_WRAPPER", "auto")
-    if mode == "none":
-        if not is_fake_agent():
-            raise AgentError("process-tree containment cannot be disabled for real agents")
-        return ()
-    if mode != "auto":
-        raise AgentError(f"unknown BANTAY_TREE_WRAPPER value: {mode}")
-    return _auto_wrapper()
+def contained_spawn(argv: list[str], cwd: Path, wrapper: tuple, *, stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE, pre_arm=None, pass_fds: tuple = ()) -> subprocess.Popen:
+    """Start argv inside the wrapper, with the race-safe parent-death check. pre_arm is a test hook that runs
+    in the child before the check; production never passes it."""
+    libc = _load_libc()
+    expected = os.getpid()
 
+    def child_setup() -> None:
+        if pre_arm is not None:
+            pre_arm()
+        _arm_parent_death(libc, expected)
 
-def wrapper_available() -> bool:
-    """True if the process-tree wrapper can start here. Used by tests that need real containment."""
-    try:
-        _check_tree_wrapper(_auto_wrapper())
-        return True
-    except AgentError:
-        return False
-
-
-def _die_with_runner() -> None:
-    """Linux PR_SET_PDEATHSIG (1): if the runner dies, the wrapper is killed with SIGKILL, which takes its namespace down."""
-    ctypes.CDLL("libc.so.6", use_errno=True).prctl(1, signal.SIGKILL)
-
-
-def _check_tree_wrapper(wrapper: tuple) -> None:
-    """Refuse before any model call if the process-tree wrapper cannot start. Costs nothing."""
-    try:
-        probe = subprocess.run([*wrapper, "true"], capture_output=True, text=True, timeout=20,
-                               preexec_fn=_die_with_runner)
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise AgentError(f"process-tree wrapper unavailable: {exc}") from exc
-    if probe.returncode != 0:
-        raise AgentError(f"process-tree wrapper failed (exit {probe.returncode}): {probe.stderr.strip()[:200]}")
+    return subprocess.Popen([*wrapper, *argv], cwd=str(cwd), stdout=stdout, stderr=stderr, text=True,
+                            start_new_session=True, preexec_fn=child_setup, pass_fds=pass_fds)
 
 
 def _kill_tree(proc: subprocess.Popen) -> None:
@@ -286,19 +318,40 @@ def _kill_tree(proc: subprocess.Popen) -> None:
             pass
 
 
-def run_tree(cmd: list[str], cwd: Path, timeout: float) -> tuple[int | None, str, str, bool]:
-    """Run the agent as the root of a process tree. Returns (returncode, stdout, stderr, timed_out).
+def _probe(wrapper: tuple) -> None:
+    """Refuse before any call if the wrapper cannot start. Costs nothing."""
+    try:
+        proc = contained_spawn(["true"], Path("."), wrapper)
+    except OSError as exc:
+        raise AgentRefused(f"process-tree wrapper unavailable: {exc}") from exc
+    try:
+        _, err = proc.communicate(timeout=20)
+    except subprocess.TimeoutExpired as exc:
+        _kill_tree(proc)
+        raise AgentRefused("process-tree wrapper probe timed out") from exc
+    if proc.returncode != 0:
+        raise AgentRefused(f"process-tree wrapper failed (exit {proc.returncode}): {(err or '').strip()[:200]}")
 
-    The agent runs in its own PID namespace, so killing the wrapper kills every descendant, including
-    ones that detached. If the runner dies, the wrapper dies too. On timeout or interruption the whole
-    tree is killed and any partial output is kept. This is process containment, NOT an isolation
-    boundary: the agent can still reach host files and the network."""
-    wrapper = tree_wrapper()
+
+def wrapper_available() -> bool:
+    try:
+        _probe(auto_wrapper())
+        return True
+    except AgentRefused:
+        return False
+
+
+def contained_run(argv: list[str], cwd: Path, timeout: float, wrapper: tuple) -> tuple[int | None, str, str, bool]:
+    """Run argv as the root of a process tree. Returns (returncode, stdout, stderr, timed_out).
+
+    On timeout or interruption the whole tree is killed and partial output is kept. An empty wrapper runs argv
+    directly; only test doubles that declare themselves uncontained use that."""
     if wrapper:
-        _check_tree_wrapper(wrapper)
-    proc = subprocess.Popen([*wrapper, *cmd], cwd=str(cwd), stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE, text=True, start_new_session=True,
-                            preexec_fn=_die_with_runner)
+        _probe(wrapper)
+    try:
+        proc = contained_spawn(argv, cwd, wrapper)
+    except OSError as exc:
+        raise AgentRefused(f"agent executable not started: {exc}") from exc
     try:
         out, err = proc.communicate(timeout=timeout)
         return proc.returncode, out or "", err or "", False
@@ -318,18 +371,25 @@ def run_tree(cmd: list[str], cwd: Path, timeout: float) -> tuple[int | None, str
         raise
 
 
+def valid_cost(value) -> float | None:
+    """A finite, non-negative number of dollars, or None. Booleans, strings, NaN, infinity and negatives are not costs."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    number = float(value)
+    if not math.isfinite(number) or number < 0:
+        return None
+    return number
+
+
 def invoke_agent(repo: Path, profile: RoleProfile, prompt: str, cwd: Path, expected: dict,
-                 raw_dir: Path, budget_usd: float) -> AgentResult:
+                 raw_dir: Path, budget_usd: float, executor: Executor | None = None) -> AgentResult:
+    ex = executor or _EXECUTOR
     raw_dir.mkdir(parents=True, exist_ok=True)
     stamp = time.strftime("%Y%m%dT%H%M%S")
     raw_path = raw_dir / f"{profile.role}-{stamp}.json"
     cmd = agent_command(prompt, profile, budget_usd)
-    if shutil.which(cmd[0]) is None:  # refused before anything runs: no model call, no cost
-        raise AgentError(f"agent executable not found: {cmd[0]}")
-    try:
-        rc, out, err, timed_out = run_tree(cmd, cwd, profile.timeout_seconds)
-    except FileNotFoundError as exc:
-        raise AgentError(f"agent executable not found: {exc}") from exc
+    # AgentRefused propagates from here, before any process exists: no model call, no cost.
+    rc, out, err, timed_out = ex.run(cmd, cwd, profile.timeout_seconds)
     raw_path.write_text(out + ("\n--- stderr ---\n" + err if err else ""), encoding="utf-8")
     if timed_out:
         # The call may have run to completion before the kill: its real cost is unknown, so keep the reservation.
@@ -342,9 +402,9 @@ def invoke_agent(repo: Path, profile: RoleProfile, prompt: str, cwd: Path, expec
     if not isinstance(outer, dict):
         return AgentResult("error", reason=f"agent output was not a JSON object (exit {rc})",
                            cost_usd=budget_usd, cost_known=False, raw_path=str(raw_path))
-    reported = outer.get("total_cost_usd")
-    cost_known = isinstance(reported, (int, float)) and not isinstance(reported, bool)
-    cost = float(reported) if cost_known else budget_usd
+    reported = valid_cost(outer.get("total_cost_usd"))
+    cost_known = reported is not None
+    cost = reported if cost_known else budget_usd  # an invalid or missing cost keeps the full reservation
     session = str(outer.get("session_id") or "")
     state = classify_outer(outer)
     if state == "quota_limit":
@@ -363,6 +423,44 @@ def invoke_agent(repo: Path, profile: RoleProfile, prompt: str, cwd: Path, expec
 
 # ---------- attempts: persistence, resume, budget ----------
 
+STATUSES = {"running", "completed", "incomplete", "error", "timeout", "quota_limit", "refused",
+            "interrupted", "stale"}
+
+
+class BudgetIntegrityError(AgentError):
+    """Attempt history cannot be read or validated, so spend is unknown. Calls are refused until reconciled."""
+
+
+def _read_record(path: Path) -> object:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise BudgetIntegrityError(f"unreadable attempt record {path.name}: {exc}") from exc
+
+
+def _check_record(path: Path, rec: object) -> float:
+    """Validated spend for one attempt record. Anything unreadable or invalid raises; it never counts as zero."""
+    if not isinstance(rec, dict):
+        raise BudgetIntegrityError(f"attempt record is not an object: {path.name}")
+    status = rec.get("status")
+    if status not in STATUSES:
+        raise BudgetIntegrityError(f"unknown status {status!r} in {path.name}")
+    if status == "running":
+        spend = valid_cost(rec.get("reserved_usd"))
+        if spend is None:
+            raise BudgetIntegrityError(f"running attempt has no valid reservation: {path.name}")
+        return spend
+    if status == "refused":
+        # Refused only before a process started: zero cost, and never marked as invoked.
+        if isinstance(rec.get("cost_usd"), bool) or rec.get("cost_usd") != 0 or rec.get("invoked") is True:
+            raise BudgetIntegrityError(f"refused attempt must cost zero and not be invoked: {path.name}")
+        return 0.0
+    spend = valid_cost(rec.get("cost_usd"))
+    if spend is None:
+        raise BudgetIntegrityError(f"attempt has no valid cost: {path.name}")
+    return spend
+
+
 class AttemptStore:
     """One JSON file per attempt. Written atomically; a completed attempt is never repeated."""
 
@@ -377,15 +475,13 @@ class AttemptStore:
         p = self.path(key)
         if not p.exists():
             return None
-        try:
-            data = json.loads(p.read_text(encoding="utf-8"))
-            return data if isinstance(data, dict) else None
-        except json.JSONDecodeError:
-            return None
+        rec = _read_record(p)
+        _check_record(p, rec)  # corrupt history blocks the call; it is never read as empty
+        return rec
 
     def write(self, key: str, record: dict) -> None:
         tmp = self.path(key).with_suffix(".tmp")
-        tmp.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        tmp.write_text(json.dumps(record, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8")
         os.replace(tmp, self.path(key))
 
     def spent(self) -> float:
@@ -393,16 +489,17 @@ class AttemptStore:
 
 
 def _attempt_spend(path: Path, since: str = "") -> float:
-    """Cost of one attempt file. A running attempt counts its reserve, because its real cost is unknown."""
-    try:
-        rec = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return 0.0
-    if not isinstance(rec, dict) or (since and str(rec.get("started", "")) < since):
-        return 0.0
-    if rec.get("status") == "running":
-        return float(rec.get("reserved_usd") or DEFAULT_PER_CALL_BUDGET)
-    return float(rec.get("cost_usd") or 0.0)
+    """Spend of one attempt file. Raises BudgetIntegrityError if it is unreadable or invalid. A running attempt
+    counts its reservation, because its real cost is unknown. `since` filters by start time, after validation."""
+    rec = _read_record(path)
+    spend = _check_record(path, rec)
+    if since:
+        started = rec.get("started")
+        if not isinstance(started, str):
+            raise BudgetIntegrityError(f"attempt has no start time: {path.name}")
+        if started < since:
+            return 0.0
+    return spend
 
 
 def spent_since(runtime: Path, since: str) -> float:
@@ -418,28 +515,49 @@ def input_digest(*parts: str) -> str:
 
 
 def run_budget_cap() -> float:
+    raw = os.environ.get("BANTAY_RUN_BUDGET_USD", "6.00")
     try:
-        return float(os.environ.get("BANTAY_RUN_BUDGET_USD", "6.00"))
+        value = float(raw)
     except ValueError as exc:
         raise AgentError("BANTAY_RUN_BUDGET_USD must be a number") from exc
+    if not math.isfinite(value) or value <= 0:
+        raise AgentError("BANTAY_RUN_BUDGET_USD must be a finite number greater than zero")
+    return value
+
+
+def _archive_running(store: AttemptStore, key: str, prior: dict) -> None:
+    """A runner ended while this attempt was in flight. Archive it with its reservation still counted.
+
+    The archive is written before the original is removed. A crash between the two steps over-counts the
+    reservation (it appears twice). That is the safe direction; it never under-counts."""
+    reserved = valid_cost(prior.get("reserved_usd"))
+    if reserved is None:
+        raise BudgetIntegrityError(f"cannot archive {key}: its reservation is invalid")
+    stamp = time.strftime("%Y%m%dT%H%M%S", time.gmtime())
+    archive = store.dir / f"{key}.stale-{stamp}.json"
+    n = 1
+    while archive.exists():  # two archives in the same second must not overwrite each other (that would under-count)
+        n += 1
+        archive = store.dir / f"{key}.stale-{stamp}-{n}.json"
+    archive.write_text(json.dumps({**prior, "status": "stale", "cost_usd": reserved,
+                                   "reason": "runner ended before this attempt finished; reservation kept"},
+                                  indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8")
+    os.unlink(store.path(key))
 
 
 def guarded_invoke(store: AttemptStore, key: str, repo: Path, profile: RoleProfile, prompt: str,
-                   cwd: Path, expected: dict, digest: str, raw_dir: Path, spend_fn=None) -> dict:
+                   cwd: Path, expected: dict, digest: str, raw_dir: Path, spend_fn=None,
+                   executor: Executor | None = None) -> dict:
     """Run one attempt unless an identical attempt already completed. Records the result either way.
 
-    Only a completed attempt with the same input digest is reused. A refused call costs nothing; any call
-    that started and did not report an actual cost keeps its full reservation. spend_fn returns the spend
-    that counts against the run budget (defaults to this task's attempts)."""
-    prior = store.read(key)
+    Only a completed attempt with the same input digest is reused. A refused call (rejected before any process
+    started) costs nothing. A call that started without a valid reported cost keeps its full reservation.
+    Unreadable or invalid history raises BudgetIntegrityError before anything is started."""
+    prior = store.read(key)  # raises on corrupt history
     if prior and prior.get("status") == "completed" and prior.get("input_digest") == digest:
         return {**prior, "resumed": True}
     if prior and prior.get("status") == "running":
-        # The runner ended while this attempt was in flight. Archive its record with the reservation still counted.
-        stamp = time.strftime("%Y%m%dT%H%M%S", time.gmtime())
-        store.write(f"{key}.stale-{stamp}", {**prior, "status": "stale",
-                    "cost_usd": float(prior.get("reserved_usd") or profile.budget_usd),
-                    "reason": "runner ended before this attempt finished; reservation kept"})
+        _archive_running(store, key, prior)
     cap = run_budget_cap()
     spent = spend_fn() if spend_fn else store.spent()
     if spent + profile.budget_usd > cap:
@@ -448,22 +566,21 @@ def guarded_invoke(store: AttemptStore, key: str, repo: Path, profile: RoleProfi
     store.write(key, {"status": "running", "role": profile.role, "started": started, "input_digest": digest,
                       "reserved_usd": profile.budget_usd})
     try:
-        result = invoke_agent(repo, profile, prompt, cwd, expected, raw_dir, profile.budget_usd)
-    except AgentError as exc:
-        # Refused before anything ran: release the reservation, so it neither blocks a resume nor uses budget.
+        result = invoke_agent(repo, profile, prompt, cwd, expected, raw_dir, profile.budget_usd, executor=executor)
+    except AgentRefused as exc:
         store.write(key, {"status": "refused", "role": profile.role, "started": started, "input_digest": digest,
-                          "cost_usd": 0.0, "reason": str(exc)})
+                          "cost_usd": 0.0, "invoked": False, "reason": str(exc)})
         raise
     except BaseException as exc:
-        # Interrupted after the call began: the real cost is unknown, so charge the full reservation.
         store.write(key, {"status": "interrupted", "role": profile.role, "started": started, "input_digest": digest,
-                          "cost_usd": profile.budget_usd, "reason": repr(exc)})
+                          "cost_usd": profile.budget_usd, "invoked": True, "reason": repr(exc)})
         raise
     cost = result.cost_usd if result.cost_known else profile.budget_usd
     record = {"status": result.status, "role": profile.role, "started": started,
               "finished": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "input_digest": digest,
-              "cost_usd": cost, "cost_known": result.cost_known, "session_id": result.session_id,
-              "reason": result.reason, "raw_path": result.raw_path, "envelope": result.envelope}
+              "cost_usd": cost, "cost_known": result.cost_known, "invoked": True,
+              "session_id": result.session_id, "reason": result.reason, "raw_path": result.raw_path,
+              "envelope": result.envelope}
     store.write(key, record)
     return {**record, "resumed": False}
 

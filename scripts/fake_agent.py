@@ -81,11 +81,28 @@ def main(argv):
         print("partial output before the hang", end="", flush=True)
         time.sleep(float(os.environ.get("FAKE_AGENT_SLEEP", "30")))
         return 0
+    if mode == "timeout_detached":
+        # A grandchild that leaves the process group (new session). Only a PID namespace kills it.
+        marker = os.environ.get("FAKE_CHILD_MARKER", "4003.1")
+        subprocess.Popen(["sleep", marker], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+        print("partial output before the hang", end="", flush=True)
+        time.sleep(float(os.environ.get("FAKE_AGENT_SLEEP", "30")))
+        return 0
     if mode == "no_cost":
         # A valid answer without a reported cost: the real cost is unknown.
         result = envelope_block(role, task, stage, "PASS", allowed[:1])
         print(json.dumps({"type": "result", "is_error": False, "terminal_reason": "completed",
                           "result": result, "session_id": "fake-session"}))
+        return 0
+    if mode == "reported_cost":
+        # A valid answer whose total_cost_usd is the RAW JSON token from FAKE_REPORTED_COST_JSON
+        # (for example NaN, Infinity, -1, "1.0", true, null, or 2.5). Used to test cost validation.
+        token = os.environ.get("FAKE_REPORTED_COST_JSON", "null")
+        result = envelope_block(role, task, stage, "PASS", allowed[:1])
+        body = json.dumps({"type": "result", "is_error": False, "terminal_reason": "completed",
+                           "result": result, "session_id": "fake-session"})
+        print(body[:-1] + ', "total_cost_usd": ' + token + "}", flush=True)
         return 0
     if mode == "malformed":
         print("this is not a JSON object", flush=True)

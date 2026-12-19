@@ -245,7 +245,11 @@ class RunTests(unittest.TestCase):
 
     def test_agent_task_writes_spec_and_is_not_marked_done(self):
         repo = make_repo([task("A", completion="agent", verify=None)])
-        run(repo, "continue")
+        os.environ["BANTAY_DELEGATE"] = "0"  # the spec-only path; delegation is tested in test_agent_layer.py
+        try:
+            run(repo, "continue")
+        finally:
+            os.environ.pop("BANTAY_DELEGATE", None)
         self.assertEqual(status_of(repo, "A"), "awaiting_agent")
         self.assertTrue((repo / "engineering" / "runtime" / "specs" / "A.md").exists())
 

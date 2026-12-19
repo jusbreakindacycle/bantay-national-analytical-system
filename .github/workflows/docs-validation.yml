@@ -37,3 +37,13 @@ jobs:
 
       - name: Run validator self-tests
         run: python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
+
+      - name: Set up Python 3.12 for engineering runner tests
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Engineering runner, status and agent-layer tests
+        # Controlled fake agents only. The real-agent smoke test is skipped unless
+        # BANTAY_REAL_AGENT_SMOKE=1, which CI never sets (it uses the owner's account quota).
+        run: python3 -m unittest scripts/test_engineering_status.py scripts/test_engineering_orchestrator.py scripts/test_agent_layer.py -v

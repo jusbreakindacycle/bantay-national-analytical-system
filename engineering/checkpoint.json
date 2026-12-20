@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_utc": "2026-12-17T03:18:34Z",
+  "updated_utc": "2026-12-20T06:22:29Z",
   "canonical_main_sha": "924d81b4d2c637152e39b54c9022eb79b964f2708c6a7f4c953d975453d3f24d",
   "mode": "synthetic-only",
   "milestone": "E2 - persistent orchestration installed and demonstrated end-to-end on a synthetic CI task; owner review pending",
@@ -122,6 +122,15 @@
       "unblocks": [
         "unattended continuation"
       ]
+    },
+    {
+      "id": "RT-ISOLATION",
+      "blocker": "Real agent execution is refused: no execution boundary has been verified. Docker daemon starts here but cannot pull images (registry blocked by the sandbox proxy); user namespaces work but no non-root network-restricted boundary with model-provider egress is verified; agent credentials live in a root-only file. Fail-closed gate in place (BANTAY_ISOLATION_VERIFIED).",
+      "decision_ref": "AUTH-RUNTIME-ISOLATION",
+      "unblocks": [
+        "T-13 QA and correction cycles with real agents",
+        "any real-agent task"
+      ]
     }
   ],
   "owner_decisions": [
@@ -198,6 +207,11 @@
     {
       "id": "AUTH-REPO-SECURITY",
       "question": "Authorize repository security settings changes (Dependabot alerts and config, branch protection, CODEOWNERS) needed for dependency monitoring?",
+      "status": "open"
+    },
+    {
+      "id": "AUTH-RUNTIME-ISOLATION",
+      "question": "Approve and provide an execution boundary for real agents (non-root, default-deny egress except the model provider, no host credentials beyond one scoped model token), e.g. a container image source the sandbox allows or a VM",
       "status": "open"
     }
   ],
@@ -743,19 +757,145 @@
     {
       "id": "T-13",
       "title": "Requirement-to-code traceability check (architecture consistency)",
-      "requirement": "attachment 1d43bf09 section 6",
+      "requirement": "attachment 1d43bf09 section 6: requirement-to-code traceability check. Narrow scope: scripts/traceability_check.py reads engineering/checkpoint.json at a git ref; for every task with status done it reports (1) each verify command's test file that does not exist at that ref, and (2) each test file that defines no test function (def test_). Exit 1 if any is reported.",
       "requires": [
         "T-01"
       ],
-      "status": "awaiting_agent",
+      "status": "ready",
       "authority": "executable",
       "completion": "agent",
-      "verify": [],
-      "limitations": [
-        "needs an agent; no product code on main yet"
+      "verify": [
+        "python3 -m pytest -q scripts/test_traceability_check.py"
       ],
-      "manual_steps": []
+      "limitations": [
+        "checks the existence of test files and test functions, not that the tests cover the requirement"
+      ],
+      "manual_steps": [
+        "Run: python3 scripts/traceability_check.py --repo . --ref HEAD",
+        "Expected: a list of done tasks with any missing or empty test files; exit code 0 when none."
+      ],
+      "allowed_files": [
+        "scripts/traceability_check.py",
+        "scripts/test_traceability_check.py"
+      ]
     }
   ],
-  "defects": []
+  "defects": [
+    {
+      "task": "T-13",
+      "stage": "implementation",
+      "reason": "changed files outside the allowed scope",
+      "findings": [
+        {
+          "severity": "critical",
+          "summary": "scope violation",
+          "reproduction": "git diff --name-only edcda8499563c0a839a823945e7e18cc30251ac4fe2b1b5b43ca3a5d8a5a37a3",
+          "files": [
+            "scripts/agent_layer.py",
+            "scripts/test_agent_layer.py"
+          ],
+          "evidence": "runner scope check"
+        }
+      ],
+      "detected_utc": "2026-12-19T05:04:28Z"
+    },
+    {
+      "task": "T-13",
+      "stage": "runner",
+      "reason": "RUNNER DEFECT, not a product defect: scope was diffed against the current base, so commits made after the agent branch was created looked out of scope. Fixed in commit 864328e (scope uses the branch merge-base). Task reset to ready; the original failure record above is kept.",
+      "findings": [],
+      "detected_utc": "2026-12-19T05:06:33Z"
+    },
+    {
+      "task": "T-13",
+      "stage": "runner",
+      "reason": "Agent tree not contained: a timed-out or interrupted agent's child processes could survive. Corrected: agent runs in its own PID namespace (commit f67281c); timeout and runner death both kill the tree (tested with fake agents).",
+      "findings": [],
+      "detected_utc": "2026-12-19T05:36:05Z"
+    },
+    {
+      "task": "T-13",
+      "stage": "runner",
+      "reason": "Unknown cost recorded as zero: timeouts, malformed output and answers without a cost were charged nothing. Corrected: full reservation kept (commit f67281c).",
+      "findings": [],
+      "detected_utc": "2026-12-19T05:36:05Z"
+    },
+    {
+      "task": "T-13",
+      "stage": "runner",
+      "reason": "Stale running attempt silently overwritten after a runner crash, erasing its reservation. Corrected: archived with its reservation still counted (commit f67281c).",
+      "findings": [],
+      "detected_utc": "2026-12-19T05:36:05Z"
+    },
+    {
+      "task": "T-13",
+      "stage": "runner",
+      "reason": "Refused call left a running reservation. Corrected in adb9ac5 and covered by tests.",
+      "findings": [],
+      "detected_utc": "2026-12-19T05:36:05Z"
+    },
+    {
+      "task": "T-13",
+      "stage": "runner",
+      "reason": "Runner hung when a detached grandchild held the output pipe after a kill (found by mutation testing before commit). Corrected: bounded wait (commit f67281c).",
+      "findings": [],
+      "detected_utc": "2026-12-19T05:36:05Z"
+    },
+    {
+      "task": "T-13",
+      "stage": "security",
+      "reason": "Gate bypass: a BANTAY_AGENT_BIN pointing at the real claude binary skipped the isolation gate. Corrected in ba18d18: an override counts as a fake only with BANTAY_FAKE_AGENT=1; containment cannot be disabled for real agents.",
+      "findings": [],
+      "detected_utc": "2026-12-19T05:44:58Z"
+    },
+    {
+      "task": "T-13",
+      "stage": "ci",
+      "reason": "Unit-test step failed on the GitHub Ubuntu runner: unshare cannot write uid_map there, so all fake-agent tests failed closed (5 failures, 32 errors). Corrected in ba18d18: fake-agent tests run without the wrapper; containment tests skip with a stated reason. CI on ba18d18: success.",
+      "findings": [],
+      "detected_utc": "2026-12-19T05:44:58Z"
+    },
+    {
+      "task": "T-13",
+      "stage": "runner-gate",
+      "findings": [],
+      "detected_utc": "2026-12-19T19:03:14Z",
+      "reason": "Production gate bypassed by environment variables at e5e7335. BANTAY_FAKE_AGENT=1 with BANTAY_AGENT_BIN set to an arbitrary executable ran that executable (reproduced: the executable was started and invoke returned). BANTAY_ISOLATION_VERIFIED=1 alone selected the real claude command. BANTAY_TREE_WRAPPER=none removed containment for those runs. Corrected in 110857d: production refuses all real-agent execution before any process exists (AgentRefused, zero cost, recorded as refused); fakes are injected only by tests through install_test_executor. Regression: ProductionGateTests, including combined-bypass; mutation that restores the env gate fails 3 tests."
+    },
+    {
+      "task": "T-13",
+      "stage": "runner-race",
+      "findings": [],
+      "detected_utc": "2026-12-19T19:03:14Z",
+      "reason": "Parent-death protection was armed in the child after fork with no check on the runner. A runner killed between fork and arming left an unprotected child that could start the agent. Corrected in 110857d: the child arms PR_SET_PDEATHSIG, then verifies its expected parent is still alive and exits before exec if not. Regression: ParentDeathRaceTests (deterministic pause, SIGKILL of the runner, release; direct and inside the namespace). Mutation that removes the parent check fails both race tests."
+    },
+    {
+      "task": "T-13",
+      "stage": "budget-integrity",
+      "findings": [],
+      "detected_utc": "2026-12-19T19:03:14Z",
+      "reason": "Budget accounting failed open at e5e7335. Reproduced by direct library calls on a HEAD export: a reported cost of NaN, -5.0 or Infinity was summed as known spend; a corrupt attempt file counted as zero (0.4 spent with a corrupt file present, no error); BANTAY_RUN_BUDGET_USD of nan or inf never refused a call. Corrected in 110857d: valid_cost accepts only finite non-negative numbers (otherwise the full reservation is kept); corrupt or invalid records raise BudgetIntegrityError and block further calls without overwriting the file; the run cap must be finite and positive. Regression: BudgetIntegrityTests. Mutations that accept any cost and that count corrupt records as zero fail 14 and 2 tests respectively."
+    },
+    {
+      "task": "T-13",
+      "stage": "ledger-duplicate-keys",
+      "findings": [],
+      "detected_utc": "2026-12-20T06:22:29Z",
+      "reason": "Attempt records with duplicate JSON keys were accepted at 6aa2ca8 and the last key silently won. Reproduced by direct library calls on an untouched export: a running record with reserved_usd 1.0 then 0.0 counted $0.0; a completed record with cost_usd 0.5 then 0.0 counted $0.0; a record with status completed then refused counted $0.0. Corrected in dda10f4: records are parsed strictly (duplicate keys at any depth and NaN/Infinity constants raise BudgetIntegrityError) and the call is blocked. Regression: AttemptLedgerStrictnessTests (status, reserved_usd, cost_usd, nested). Mutation that accepts duplicate keys fails 9 tests."
+    },
+    {
+      "task": "T-13",
+      "stage": "reservation-validation",
+      "findings": [],
+      "detected_utc": "2026-12-20T06:22:29Z",
+      "reason": "Reservations were validated like actual costs, so a zero reservation was accepted. Reproduced at 6aa2ca8: a running record with reserved_usd 0 counted $0.0; profile budgets of 0, -1.0 and True passed the pre-flight and a running record was written with that reservation (a negative budget also lowers the counted total); a NaN budget escaped as a raw ValueError. Corrected in dda10f4: valid_reservation requires finite and strictly positive; guarded_invoke and invoke_agent reject an invalid budget before any record or executor call (InvalidReservation); running records and stale archives must keep a valid positive reservation. Actual reported costs may still be zero or exceed the reservation. Regression: AttemptLedgerStrictnessTests. Mutations that accept a zero reservation and that skip profile-budget validation fail 9 and 15 tests."
+    },
+    {
+      "task": "T-13",
+      "stage": "numeric-overflow",
+      "findings": [],
+      "detected_utc": "2026-12-20T06:22:29Z",
+      "reason": "valid_cost raised an uncontrolled OverflowError for integers too large for a float (reproduced at 6aa2ca8 with 10**400 as a reported cost and as a historical cost_usd), instead of treating them as invalid. Corrected in dda10f4: overflow is an invalid cost; an invalid reported cost keeps the full positive reservation; an invalid historical cost raises BudgetIntegrityError. Regression: AttemptLedgerStrictnessTests. Mutation that removes the overflow handling fails 8 tests."
+    }
+  ]
 }

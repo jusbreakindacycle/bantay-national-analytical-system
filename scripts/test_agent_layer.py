@@ -25,6 +25,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -524,6 +525,24 @@ class RecordTests(unittest.TestCase):
         self.assertIn("Independence claimed: no", text)
 
 
+def make_orchestrator_repo() -> Path:
+    """A temporary repository holding a one-task checkpoint (T-X, ready, agent-completed)."""
+    repo = make_agent_repo()
+    (repo / "engineering").mkdir()
+    cp = {"schema_version": 1, "updated_utc": "2026-12-18T00:00:00Z", "canonical_main_sha": "c" * 64,
+          "mode": "synthetic-only", "milestone": "test", "active_task": None, "next_eligible_task": "T-X",
+          "completed": [], "blocked": [], "owner_decisions": [], "branches_and_prs": [], "test_results": [],
+          "agentic_qa": [], "authorization_record": [], "defects": [],
+          "tasks": [{"id": "T-X", "title": "feature", "requirement": "provide scripts/feature.py",
+                     "requires": [], "status": "ready", "authority": "executable", "completion": "agent",
+                     "allowed_files": ["scripts/feature.py"], "verify": VERIFY,
+                     "limitations": ["fake only"], "manual_steps": ["open it"]}]}
+    (repo / "engineering" / "checkpoint.json").write_text(json.dumps(cp, indent=2))
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+    subprocess.run(["git", "commit", "-q", "-m", "checkpoint"], cwd=repo, check=True, env=ENV)
+    return repo
+
+
 class DelegationIntegrationTests(FakeBinMixin, unittest.TestCase):
     """The runner's continue loop delegates an agent task, applies the outcome, and stops correctly."""
 
@@ -531,19 +550,7 @@ class DelegationIntegrationTests(FakeBinMixin, unittest.TestCase):
         super().setUp()
         import engineering_orchestrator as orch
         self.orch = orch
-        self.repo = make_agent_repo()
-        (self.repo / "engineering").mkdir()
-        cp = {"schema_version": 1, "updated_utc": "2026-12-18T00:00:00Z", "canonical_main_sha": "c" * 64,
-              "mode": "synthetic-only", "milestone": "test", "active_task": None, "next_eligible_task": "T-X",
-              "completed": [], "blocked": [], "owner_decisions": [], "branches_and_prs": [], "test_results": [],
-              "agentic_qa": [], "authorization_record": [], "defects": [],
-              "tasks": [{"id": "T-X", "title": "feature", "requirement": "provide scripts/feature.py",
-                         "requires": [], "status": "ready", "authority": "executable", "completion": "agent",
-                         "allowed_files": ["scripts/feature.py"], "verify": VERIFY,
-                         "limitations": ["fake only"], "manual_steps": ["open it"]}]}
-        (self.repo / "engineering" / "checkpoint.json").write_text(json.dumps(cp, indent=2))
-        subprocess.run(["git", "add", "-A"], cwd=self.repo, check=True)
-        subprocess.run(["git", "commit", "-q", "-m", "checkpoint"], cwd=self.repo, check=True, env=ENV)
+        self.repo = make_orchestrator_repo()
         os.environ.pop("BANTAY_DELEGATE", None)
 
     def go(self):
@@ -916,6 +923,232 @@ class BudgetIntegrityTests(FakeBinMixin, unittest.TestCase):
         self.assertFalse(store.read("analysis-1")["invoked"])
 
 
+# ---------- strict attempt ledger, reservations, numeric overflow ----------
+
+AMBIGUOUS_RECORDS = {
+    "status": '{"status": "completed", "status": "refused", "cost_usd": 0, "invoked": false}',
+    "reserved_usd": '{"status": "running", "reserved_usd": 1.0, "reserved_usd": 0.5, "started": "2000-01-01T00:00:00Z"}',
+    "cost_usd": '{"status": "completed", "cost_usd": 0.5, "cost_usd": 0.0, "started": "2000-01-01T00:00:00Z"}',
+    "nested": '{"status": "completed", "cost_usd": 0.1, "envelope": {"a": 1, "a": 2}}',
+}
+
+INVALID_RECORDS = [
+    '{"status": ["running"]}', '{"status": {"a": 1}}', '{"status": null}', '{"status": 5}',
+    '{"status": "completed", "cost_usd": 1' + "0" * 400 + "}",          # integer too large for a float
+    '{"status": "completed", "cost_usd": 1e999}',                        # overflows to infinity
+    '{"status": "running", "reserved_usd": 1' + "0" * 400 + "}",
+    '{"status": "running", "reserved_usd": 0}',                          # a zero reservation reserves nothing
+    '{"status": "running", "reserved_usd": 0.0}',
+    '{"status": "running", "reserved_usd": -1}',
+    '{"status": "running", "reserved_usd": true}',
+    '{"status": "running", "reserved_usd": false}',
+    '{"status": "running", "reserved_usd": "1.0"}',
+    '{"status": "running", "reserved_usd": null}',
+    '{"status": "running", "reserved_usd": 1.0, "cost_usd": 0.0}',     # ambiguous: which one counts?
+    '{"status": "completed", "cost_usd": 0.5, "reserved_usd": 0}',      # a reservation anywhere must be usable
+    '{"status": "completed", "cost_usd": 0.5, "reserved_usd": true}',
+    '{"status": "completed", "cost_usd": 0.5, "started": 5}',
+    '{"status": "stale", "cost_usd": 1.0}',                             # the archive lost its reservation
+    '{"status": "stale", "cost_usd": 1.0, "reserved_usd": 0}',
+    '{"status": "stale", "cost_usd": 0.5, "reserved_usd": 1.0}',        # archive counts less than it reserved
+    "[" * 100000,                                                       # nesting too deep for the parser
+]
+
+VALID_RECORDS = [  # (text, expected spend): the shapes the runner itself writes, plus accepted edge cases
+    ('{"status": "running", "reserved_usd": 1.0, "started": "2026-12-18T01:00:00Z"}', 1.0),
+    ('{"status": "completed", "cost_usd": 0.0, "cost_known": true, "invoked": true}', 0.0),    # real zero cost
+    ('{"status": "completed", "cost_usd": 2.5, "reserved_usd": 1.0}', 2.5),                    # above its reservation
+    ('{"status": "stale", "cost_usd": 1.0, "reserved_usd": 1.0}', 1.0),
+    ('{"status": "stale", "cost_usd": 1.5, "reserved_usd": 1.0}', 1.5),
+    ('{"status": "refused", "cost_usd": 0.0, "invoked": false}', 0.0),
+    ('{"status": "interrupted", "cost_usd": 1.0, "invoked": true}', 1.0),
+    ('{"status": "error", "cost_usd": 0.2}', 0.2),
+    ('{"status": "timeout", "cost_usd": 1.0}', 1.0),
+    ('{"status": "quota_limit", "cost_usd": 0.1}', 0.1),
+    ('{"status": "incomplete", "cost_usd": 0.3}', 0.3),
+]
+
+def analysis_prompt(repo: Path) -> str:
+    """A real analysis prompt, so the fake agent can build a matching envelope."""
+    return al.build_prompt(repo, al.PROFILES["requirements-analyst"], task(), "analysis", {})
+
+
+BAD_BUDGETS = [0, 0.0, -1, -0.5, True, False, float("nan"), float("inf"), float("-inf"), 10**400, -(10**400),
+               "1.0", None]
+
+
+class AttemptLedgerStrictnessTests(FakeBinMixin, unittest.TestCase):
+    def store_with(self, text, name):
+        repo = make_agent_repo()
+        store = al.AttemptStore(repo / "rt", "T-X")
+        (store.dir / name).write_text(text, encoding="utf-8")
+        return repo, store
+
+    def test_duplicate_keys_block_every_accounting_path(self):  # status, reserved_usd, cost_usd, nested
+        prof = al.PROFILES["requirements-analyst"]
+        for label, text in AMBIGUOUS_RECORDS.items():
+            with self.subTest(duplicate=label):
+                repo, store = self.store_with(text, "analysis-1.json")
+                with self.assertRaises(al.BudgetIntegrityError):
+                    store.spent()
+                with self.assertRaises(al.BudgetIntegrityError):
+                    al.spent_since(repo / "rt", "2000-01-01T00:00:00Z")
+                with self.assertRaises(al.BudgetIntegrityError):
+                    store.read("analysis-1")
+                with self.assertRaises(al.BudgetIntegrityError):
+                    al.guarded_invoke(store, "analysis-1", repo, prof, "p", repo, CTX, "d", repo / "raw")
+                self.assertEqual((store.dir / "analysis-1.json").read_text(encoding="utf-8"), text)  # untouched
+        self.assertEqual(self.executor.calls, 0)
+
+    def test_ambiguous_record_under_another_key_blocks_a_different_attempt(self):
+        prof = al.PROFILES["requirements-analyst"]
+        for label, text in AMBIGUOUS_RECORDS.items():
+            with self.subTest(duplicate=label):
+                repo, store = self.store_with(text, "other-key.json")
+                with self.assertRaises(al.BudgetIntegrityError):
+                    al.guarded_invoke(store, "analysis-1", repo, prof, "p", repo, CTX, "d", repo / "raw")
+                self.assertFalse(store.path("analysis-1").exists())  # nothing recorded while spend is unknown
+        self.assertEqual(self.executor.calls, 0)
+
+    def test_every_invalid_or_ambiguous_shape_raises_budget_integrity_error(self):
+        for text in INVALID_RECORDS:
+            with self.subTest(record=text[:70]):
+                repo, store = self.store_with(text, "bad.json")
+                with self.assertRaises(al.BudgetIntegrityError):  # never OverflowError, TypeError, or zero
+                    store.spent()
+                with self.assertRaises(al.BudgetIntegrityError):
+                    al.spent_since(repo / "rt", "2000-01-01T00:00:00Z")
+
+    def test_valid_historical_shapes_are_still_accepted_exactly(self):  # compatibility: no valid record is rejected
+        for text, expected in VALID_RECORDS:
+            with self.subTest(record=text[:70]):
+                _, store = self.store_with(text, "ok.json")
+                self.assertEqual(store.spent(), expected)
+
+    def test_sum_that_overflows_is_unknown_spend_not_a_number(self):
+        repo = make_agent_repo()
+        store = al.AttemptStore(repo / "rt", "T-X")
+        store.write("a", {"status": "completed", "cost_usd": 1e308, "started": "2026-12-18T01:00:00Z"})
+        store.write("b", {"status": "completed", "cost_usd": 1e308, "started": "2026-12-18T01:00:00Z"})
+        with self.assertRaises(al.BudgetIntegrityError):
+            store.spent()
+        with self.assertRaises(al.BudgetIntegrityError):
+            al.spent_since(repo / "rt", "2026-12-18T00:00:00Z")
+
+    def test_reservation_rule_differs_from_cost_rule(self):
+        self.assertEqual(al.valid_cost(0), 0.0)               # a real reported cost may be zero
+        self.assertIsNone(al.valid_reservation(0))            # a reservation may not
+        self.assertIsNone(al.valid_reservation(0.0))
+        self.assertEqual(al.valid_reservation(1), 1.0)
+        self.assertEqual(al.valid_reservation(0.25), 0.25)
+        for bad in BAD_BUDGETS:
+            self.assertIsNone(al.valid_reservation(bad), repr(bad)[:30])
+
+    def test_invalid_profile_budget_blocks_before_any_record_or_executor(self):
+        for bad in BAD_BUDGETS:
+            with self.subTest(budget=repr(bad)[:24]):
+                repo = make_agent_repo()
+                store = al.AttemptStore(repo / "rt", "T-X")
+                prof = al.RoleProfile("requirements-analyst", "requirements-analyst.md", ("Read",), False,
+                                      timeout_seconds=30, budget_usd=bad)
+                with self.assertRaises(al.InvalidReservation):
+                    al.guarded_invoke(store, "analysis-1", repo, prof, "p", repo, CTX, "d", repo / "raw")
+                self.assertEqual(list(store.dir.iterdir()), [])  # no running record, no refused record, nothing
+                with self.assertRaises(al.InvalidReservation):
+                    al.invoke_agent(repo, prof, "p", repo, CTX, repo / "raw", bad)
+        self.assertEqual(self.executor.calls, 0)
+
+    def test_invalid_budget_is_rejected_even_when_a_completed_attempt_exists(self):  # no resume bypass
+        repo = make_agent_repo()
+        store = al.AttemptStore(repo / "rt", "T-X")
+        self.mode("happy")
+        good = al.PROFILES["requirements-analyst"]
+        first = al.guarded_invoke(store, "analysis-1", repo, good, analysis_prompt(repo), repo, CTX, "d", repo / "raw")
+        self.assertEqual(first["status"], "completed")
+        bad = al.RoleProfile(good.role, good.definition, good.allowed_tools, False, 30, budget_usd=0)
+        with self.assertRaises(al.InvalidReservation):
+            al.guarded_invoke(store, "analysis-1", repo, bad, "p", repo, CTX, "d", repo / "raw")
+
+    def test_invalid_budget_cannot_slip_under_the_run_cap(self):  # a negative budget must not reduce counted spend
+        repo = make_agent_repo()
+        store = al.AttemptStore(repo / "rt", "T-X")
+        store.write("earlier", {"status": "completed", "cost_usd": 5.5, "started": "2026-12-18T01:00:00Z"})
+        mk = lambda b: al.RoleProfile("requirements-analyst", "requirements-analyst.md", ("Read",), False, 30, b)
+        with self.assertRaises(al.InvalidReservation):
+            al.guarded_invoke(store, "analysis-1", repo, mk(-1.0), "p", repo, CTX, "d", repo / "raw")
+        with self.assertRaises(al.BudgetExceeded):  # a valid 1.00 reservation would exceed the 6.00 cap
+            al.guarded_invoke(store, "analysis-1", repo, mk(1.0), "p", repo, CTX, "d", repo / "raw")
+        self.assertEqual(self.executor.calls, 0)
+
+    def test_run_cap_rejects_huge_numeric_strings(self):
+        os.environ["BANTAY_RUN_BUDGET_USD"] = "9" * 400  # converts to infinity
+        with self.assertRaises(al.AgentError):
+            al.run_budget_cap()
+
+    def test_huge_numbers_are_invalid_costs_not_exceptions(self):
+        for huge in (10**400, -(10**400), 1e999):
+            self.assertIsNone(al.valid_cost(huge))
+            self.assertIsNone(al.valid_reservation(huge))
+
+    def test_huge_reported_cost_keeps_the_full_reservation(self):
+        for token in ("1" + "0" * 400, "1e999", "-1" + "0" * 400):
+            with self.subTest(token=token[:12]):
+                self.mode("reported_cost")
+                os.environ["FAKE_REPORTED_COST_JSON"] = token
+                repo = make_agent_repo()
+                prof = al.PROFILES["requirements-analyst"]
+                res = al.invoke_agent(repo, prof, analysis_prompt(repo), repo, CTX, repo / "raw", 1.0)
+                self.assertEqual(res.status, "completed")
+                self.assertFalse(res.cost_known)
+                self.assertEqual(res.cost_usd, 1.0)
+
+    def test_duplicated_cost_key_in_agent_output_keeps_the_reservation(self):
+        self.mode("reported_cost")
+        os.environ["FAKE_REPORTED_COST_JSON"] = '0.0, "total_cost_usd": 0.0'  # the key appears twice
+        repo = make_agent_repo()
+        res = al.invoke_agent(repo, al.PROFILES["requirements-analyst"], analysis_prompt(repo), repo, CTX,
+                              repo / "raw", 1.0)
+        self.assertEqual(res.status, "error")
+        self.assertFalse(res.cost_known)
+        self.assertEqual(res.cost_usd, 1.0)
+
+    def test_exact_zero_actual_cost_is_known_and_accounted_as_zero(self):
+        self.mode("reported_cost")
+        os.environ["FAKE_REPORTED_COST_JSON"] = "0"
+        repo = make_agent_repo()
+        store = al.AttemptStore(repo / "rt", "T-X")
+        rec = al.guarded_invoke(store, "analysis-1", repo, al.PROFILES["requirements-analyst"],
+                                analysis_prompt(repo), repo, CTX, "d", repo / "raw")
+        self.assertTrue(rec["cost_known"])
+        self.assertEqual(rec["cost_usd"], 0.0)
+        self.assertEqual(store.spent(), 0.0)  # a legitimate zero, read back through full validation
+
+    def test_actual_cost_above_the_reservation_is_accounted_exactly_and_reads_back(self):
+        self.mode("reported_cost")
+        os.environ["FAKE_REPORTED_COST_JSON"] = "2.5"
+        repo = make_agent_repo()
+        store = al.AttemptStore(repo / "rt", "T-X")
+        rec = al.guarded_invoke(store, "analysis-1", repo, al.PROFILES["requirements-analyst"],
+                                analysis_prompt(repo), repo, CTX, "d", repo / "raw")
+        self.assertEqual(rec["cost_usd"], 2.5)
+        self.assertEqual(store.spent(), 2.5)
+        self.assertEqual(store.read("analysis-1")["cost_usd"], 2.5)
+
+    def test_stale_archive_keeps_a_positive_reservation_and_stays_valid(self):
+        repo = make_agent_repo()
+        store = al.AttemptStore(repo / "rt", "T-X")
+        prof = al.PROFILES["requirements-analyst"]
+        store.write("analysis-1", {"status": "running", "reserved_usd": 1.0, "started": "2000-01-01T00:00:00Z",
+                                   "input_digest": "old", "role": prof.role})
+        self.mode("happy")
+        res = al.guarded_invoke(store, "analysis-1", repo, prof, analysis_prompt(repo), repo, CTX, "dig2",
+                                repo / "raw")
+        self.assertEqual(res["status"], "completed")
+        archive = json.loads(next(store.dir.glob("analysis-1.stale-*.json")).read_text())
+        self.assertEqual(archive["reserved_usd"], 1.0)
+        self.assertGreaterEqual(archive["cost_usd"], archive["reserved_usd"])
+
+
 # ---------- process containment, timeouts, interruption ----------
 
 def _marker_alive() -> bool:
@@ -1158,6 +1391,170 @@ class ParentDeathRaceTests(unittest.TestCase):
 
     def test_control_live_runner_lets_the_child_run(self):  # the check does not break the normal path
         self.race(kill_runner=False, wrapper=False)
+
+
+class ParentThreadLifecycleTests(unittest.TestCase):
+    """PR_SET_PDEATHSIG is tied to the THREAD that created the child. These tests enforce the runner invariant
+    (the spawning thread outlives the child) and document the kernel behaviour that makes it necessary.
+    They prove nothing about a spawning thread that exits between fork and arming; production cannot reach that."""
+
+    def setUp(self):
+        self.marker_backup = os.environ.get("FAKE_CHILD_MARKER")
+        os.environ["FAKE_CHILD_MARKER"] = f"4007.{os.getpid()}{time.time_ns() % 1000:03d}"
+
+    def tearDown(self):
+        _kill_marker_processes()
+        if self.marker_backup is None:
+            os.environ.pop("FAKE_CHILD_MARKER", None)
+        else:
+            os.environ["FAKE_CHILD_MARKER"] = self.marker_backup
+
+    def test_production_modules_start_no_threads_or_worker_processes(self):  # the invariant's structural half
+        for name in ("agent_layer.py", "agent_pipeline.py", "engineering_orchestrator.py"):
+            text = (SCRIPTS / name).read_text(encoding="utf-8")
+            for token in ("import threading", "from threading", "concurrent.futures", "ThreadPool",
+                          "multiprocessing", "Thread(", "run_in_executor"):
+                self.assertNotIn(token, text, f"{name} uses {token}: the spawning thread may no longer outlive the child")
+
+    def _run_in_worker_thread(self, wrapper):
+        marker = Path(tempfile.mkdtemp(prefix="thread-")) / "done"
+        argv = [sys.executable, "-c",
+                "import pathlib, sys, time; time.sleep(1.5); pathlib.Path(sys.argv[1]).write_text('done')", str(marker)]
+        out = {}
+
+        def work():
+            out["spawn_thread"] = threading.get_ident()
+            out["result"] = al.contained_run(argv, Path("."), 60, wrapper)
+            out["return_thread"] = threading.get_ident()
+
+        started = time.time()
+        t = threading.Thread(target=work)
+        t.start()
+        t.join(90)
+        self.assertFalse(t.is_alive())
+        self.assertEqual(out["spawn_thread"], out["return_thread"])
+        self.assertEqual(out["result"][0], 0, out["result"])  # the child was not killed by its spawner's thread
+        self.assertTrue(marker.exists(), "the child did not run to completion")
+        self.assertGreaterEqual(time.time() - started, 1.4)  # the spawning thread waited for the whole child life
+
+    def test_contained_run_keeps_its_spawning_thread_alive_until_the_child_exits(self):
+        self._run_in_worker_thread(())
+
+    @unittest.skipUnless(wrapper_available_here(), "process-tree wrapper (unshare) cannot start here; namespace variant needs it")
+    def test_same_invariant_inside_the_namespace(self):
+        self._run_in_worker_thread(al.auto_wrapper())
+
+    def test_a_spawning_thread_that_exits_early_gets_its_child_killed(self):  # documents the kernel semantic; fails safe
+        holder = {}
+
+        def spawn_and_exit():
+            holder["proc"] = al.contained_spawn(["sleep", "30"], Path("."), ())
+
+        t = threading.Thread(target=spawn_and_exit)
+        t.start()
+        t.join()
+        proc = holder["proc"]
+        try:
+            proc.wait(timeout=15)
+            self.assertEqual(proc.returncode, -signal.SIGKILL)
+        finally:
+            proc.kill()
+            proc.wait()
+            for pipe in (proc.stdout, proc.stderr):
+                if pipe:
+                    pipe.close()
+
+    def _runner_killed_while_spawning_from_a_worker_thread(self, wrapper_expr):
+        marker = os.environ["FAKE_CHILD_MARKER"]
+        code = ("import sys, pathlib, threading; sys.path.insert(0, %r); import agent_layer as al; "
+                "t = threading.Thread(target=lambda: al.contained_run(['sleep', %r], pathlib.Path('.'), 120, %s)); "
+                "t.start(); t.join()") % (str(SCRIPTS), marker, wrapper_expr)
+        runner = subprocess.Popen([sys.executable, "-I", "-c", code])
+        try:
+            end = time.time() + 15
+            while time.time() < end and not _marker_alive():
+                time.sleep(0.1)
+            self.assertTrue(_marker_alive(), "the child never started")
+            runner.kill()  # SIGKILL of the whole runner while a worker thread is the spawner
+            runner.wait()
+            self.assertTrue(_wait_gone(15), "the child survived the death of a runner whose spawner was a worker thread")
+        finally:
+            runner.kill()
+            runner.wait()
+
+    def test_whole_runner_sigkill_still_kills_a_child_spawned_from_a_worker_thread(self):
+        self._runner_killed_while_spawning_from_a_worker_thread("()")
+
+    @unittest.skipUnless(wrapper_available_here(), "process-tree wrapper (unshare) cannot start here; namespace variant needs it")
+    def test_same_whole_runner_sigkill_inside_the_namespace(self):
+        self._runner_killed_while_spawning_from_a_worker_thread("al.auto_wrapper()")
+
+
+# ---------- the test seam and production entry points ----------
+
+class ProductionEntryPointTests(unittest.TestCase):
+    """install_test_executor is an explicit trusted test seam, not an isolation or authorization mechanism.
+    Normal production entry points must have no way to reach it."""
+
+    KEYS = GATE_VARS + ("FAKE_AGENT_MODE",)
+
+    def setUp(self):
+        import engineering_orchestrator as orch
+        self.orch = orch
+        self.saved = {k: os.environ.get(k) for k in self.KEYS}
+        al.install_test_executor(None)
+        self.repo = make_orchestrator_repo()
+        self.sentinel = Path(tempfile.mkdtemp(prefix="entry-")) / "EXECUTED"
+        self.exe = self.sentinel.parent / "real-looking-claude"
+        self.exe.write_text(f"#!/bin/sh\n: > {shlex.quote(str(self.sentinel))}\n")
+        self.exe.chmod(self.exe.stat().st_mode | stat.S_IEXEC)
+
+    def tearDown(self):
+        al.install_test_executor(None)
+        for k, v in self.saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+    def go(self, *args):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = self.orch.main(["--repo", str(self.repo), *args])
+        return code, out.getvalue() + err.getvalue()
+
+    def status(self):
+        return json.loads((self.repo / "engineering" / "checkpoint.json").read_text())["tasks"][0]["status"]
+
+    def test_seam_is_referenced_only_inside_agent_layer(self):
+        for path in sorted(SCRIPTS.glob("*.py")):
+            if path.name.startswith(("test_", "fake_")) or path.name == "agent_layer.py":
+                continue
+            text = path.read_text(encoding="utf-8")
+            for token in ("install_test_executor", "TestDoubleExecutor", "_EXECUTOR"):
+                self.assertNotIn(token, text, f"{path.name} reaches the test seam through {token}")
+        for path in ROOT.glob(".github/**/*"):  # workflow and CI configuration
+            if path.is_file():
+                self.assertNotIn("install_test_executor", path.read_text(encoding="utf-8", errors="ignore"), str(path))
+
+    def test_cli_has_no_flag_that_selects_an_executor(self):
+        for flag in ("--executor", "--agent-bin", "--fake-agent", "--isolation-verified", "--test-executor"):
+            with self.subTest(flag=flag):
+                code, text = self.go(flag, "x", "continue")
+                self.assertEqual(code, self.orch.EXIT_INVALID_REQUEST, text)  # unrecognized argument
+                self.assertIn("Invalid request", text)
+                self.assertEqual(self.status(), "ready")  # rejected before anything ran
+
+    def test_continue_with_every_bypass_variable_set_still_refuses(self):  # end to end through the CLI
+        os.environ.update({"BANTAY_FAKE_AGENT": "1", "BANTAY_AGENT_BIN": str(self.exe),
+                           "BANTAY_ISOLATION_VERIFIED": "1", "BANTAY_TREE_WRAPPER": "none",
+                           "FAKE_AGENT_MODE": "happy"})
+        code, text = self.go("continue")
+        self.assertEqual(code, self.orch.EXIT_REFUSED, text)
+        self.assertIn("agent layer cannot run", text)
+        self.assertEqual(self.status(), "ready")  # not failed, not done: refused before anything started
+        self.assertFalse(self.sentinel.exists(), "a real-looking executable was started")
+        self.assertIsInstance(al._EXECUTOR, al.RefusingExecutor)
 
 
 if __name__ == "__main__":

@@ -165,6 +165,11 @@ def _no_duplicate_keys(pairs):
     return seen
 
 
+def _reject_constant(token):
+    """json.loads accepts NaN/Infinity by default. Accounting data may not contain them."""
+    raise ValueError(f"non-finite JSON constant {token}")
+
+
 def extract_envelope(text: str, expected: dict) -> tuple[dict | None, str]:
     """Return (envelope, "") if valid, else (None, reason). Exactly one envelope is allowed."""
     if not text or ENVELOPE_BEGIN not in text or ENVELOPE_END not in text:
@@ -204,6 +209,10 @@ class AgentRefused(AgentError):
     """Rejected before any process started: no model call, so no cost."""
 
 
+class InvalidReservation(AgentError):
+    """The per-call reservation is not a finite, strictly positive number. Nothing was recorded or started."""
+
+
 class Executor:
     def run(self, argv: list[str], cwd: Path, timeout: float) -> tuple[int | None, str, str, bool]:
         raise NotImplementedError
@@ -223,8 +232,13 @@ _EXECUTOR: Executor = RefusingExecutor()
 
 
 def install_test_executor(executor: Executor | None) -> None:
-    """Test-only injection point. Anything that is not a TestDoubleExecutor is refused, so no real runtime
-    can be enabled through this hook. None restores the refusing default."""
+    """EXPLICIT, TRUSTED TEST SEAM. It is not an isolation or authorization mechanism.
+
+    It swaps an in-process object, so anyone who can import this module and call it already runs arbitrary code
+    inside the runner; the TestDoubleExecutor type check guards against accidental misuse, not against a
+    determined caller. What keeps production safe is that no production entry point calls it: the CLI, the
+    orchestrator and the pipeline never do, and no environment variable, command-line flag or configuration
+    file selects an executor (tests enforce each of these). None restores the refusing default."""
     global _EXECUTOR
     if executor is None:
         _EXECUTOR = RefusingExecutor()
@@ -276,6 +290,18 @@ def _load_libc():
     return _LIBC
 
 
+# Parent-death lifecycle contract.
+# Linux ties PR_SET_PDEATHSIG to the THREAD that created the child, not to the process: the signal is delivered when
+# that thread exits. The runner therefore keeps one invariant: the thread that calls contained_spawn() is the same
+# thread that waits for the child inside contained_run(), and contained_run() does not return until the tree has
+# exited or been killed. No production module starts threads (a test enforces this), so the spawning thread stays
+# alive for the child's whole life.
+# Guaranteed (and tested): whole-runner death before arming (getppid check) and after arming (PDEATHSIG).
+# Documented behaviour (tested): a spawning thread that exits early gets its child killed. That fails safe.
+# Not claimed and not tested: a spawning thread that exits between fork and arming. Production cannot reach it,
+# because the spawning thread blocks in contained_run(). Callers of contained_spawn() outside contained_run() must
+# keep their spawning thread alive until the child has exited.
+
 def _arm_parent_death(libc, expected_parent: int) -> None:
     """Runs in the child after fork and before exec. Race-safe in both orders:
     - the runner dies before this check: the child was re-parented, so getppid() differs and it exits;
@@ -297,7 +323,10 @@ def auto_wrapper() -> tuple:
 def contained_spawn(argv: list[str], cwd: Path, wrapper: tuple, *, stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE, pre_arm=None, pass_fds: tuple = ()) -> subprocess.Popen:
     """Start argv inside the wrapper, with the race-safe parent-death check. pre_arm is a test hook that runs
-    in the child before the check; production never passes it."""
+    in the child before the check; production never passes it.
+
+    The calling thread is the thread PR_SET_PDEATHSIG refers to: it must stay alive until the child has exited
+    (see the lifecycle contract above)."""
     libc = _load_libc()
     expected = os.getpid()
 
@@ -344,6 +373,9 @@ def wrapper_available() -> bool:
 def contained_run(argv: list[str], cwd: Path, timeout: float, wrapper: tuple) -> tuple[int | None, str, str, bool]:
     """Run argv as the root of a process tree. Returns (returncode, stdout, stderr, timed_out).
 
+    Spawns and waits on the SAME thread and does not return until the tree has exited or been killed, which keeps
+    the spawning thread alive for the child's whole life (the PDEATHSIG thread invariant above).
+
     On timeout or interruption the whole tree is killed and partial output is kept. An empty wrapper runs argv
     directly; only test doubles that declare themselves uncontained use that."""
     if wrapper:
@@ -375,14 +407,32 @@ def valid_cost(value) -> float | None:
     """A finite, non-negative number of dollars, or None. Booleans, strings, NaN, infinity and negatives are not costs."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
-    number = float(value)
+    try:
+        number = float(value)
+    except (OverflowError, ValueError):  # an integer too large for a float is not a usable cost
+        return None
     if not math.isfinite(number) or number < 0:
+        return None
+    return number
+
+
+def valid_reservation(value) -> float | None:
+    """An invocation reservation is stricter than an actual cost: finite and strictly positive.
+
+    A reported cost may legitimately be zero. A zero reservation could not hold any budget back, so a call must
+    never start under one."""
+    number = valid_cost(value)
+    if number is None or number <= 0:
         return None
     return number
 
 
 def invoke_agent(repo: Path, profile: RoleProfile, prompt: str, cwd: Path, expected: dict,
                  raw_dir: Path, budget_usd: float, executor: Executor | None = None) -> AgentResult:
+    reservation = valid_reservation(budget_usd)
+    if reservation is None:
+        raise InvalidReservation(f"reservation {budget_usd!r} is not finite and strictly positive; nothing was started")
+    budget_usd = reservation
     ex = executor or _EXECUTOR
     raw_dir.mkdir(parents=True, exist_ok=True)
     stamp = time.strftime("%Y%m%dT%H%M%S")
@@ -396,8 +446,8 @@ def invoke_agent(repo: Path, profile: RoleProfile, prompt: str, cwd: Path, expec
         return AgentResult("timeout", reason=f"no answer within {profile.timeout_seconds}s; process tree killed",
                            cost_usd=budget_usd, cost_known=False, raw_path=str(raw_path))
     try:
-        outer = json.loads(out)
-    except json.JSONDecodeError:
+        outer = json.loads(out, object_pairs_hook=_no_duplicate_keys)  # a duplicated key is ambiguous
+    except (ValueError, RecursionError):
         outer = None
     if not isinstance(outer, dict):
         return AgentResult("error", reason=f"agent output was not a JSON object (exit {rc})",
@@ -432,32 +482,49 @@ class BudgetIntegrityError(AgentError):
 
 
 def _read_record(path: Path) -> object:
+    """Parse one attempt record strictly: no duplicate keys (anywhere), no NaN/Infinity constants.
+    Anything unreadable or ambiguous raises BudgetIntegrityError; it is never read as empty or as zero."""
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
+        return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_no_duplicate_keys,
+                          parse_constant=_reject_constant)
+    except (OSError, ValueError, RecursionError) as exc:
         raise BudgetIntegrityError(f"unreadable attempt record {path.name}: {exc}") from exc
 
 
 def _check_record(path: Path, rec: object) -> float:
-    """Validated spend for one attempt record. Anything unreadable or invalid raises; it never counts as zero."""
+    """Validated spend for one attempt record. Anything invalid or ambiguous raises; it never counts as zero."""
+    name = path.name
     if not isinstance(rec, dict):
-        raise BudgetIntegrityError(f"attempt record is not an object: {path.name}")
+        raise BudgetIntegrityError(f"attempt record is not an object: {name}")
     status = rec.get("status")
-    if status not in STATUSES:
-        raise BudgetIntegrityError(f"unknown status {status!r} in {path.name}")
+    if not isinstance(status, str) or status not in STATUSES:
+        raise BudgetIntegrityError(f"unknown status {status!r} in {name}")
+    if "started" in rec and not isinstance(rec["started"], str):
+        raise BudgetIntegrityError(f"attempt start time is not a string: {name}")
+    reserved = None
+    if "reserved_usd" in rec:  # wherever a reservation appears it must be usable
+        reserved = valid_reservation(rec["reserved_usd"])
+        if reserved is None:
+            raise BudgetIntegrityError(f"attempt reservation is not finite and strictly positive: {name}")
     if status == "running":
-        spend = valid_cost(rec.get("reserved_usd"))
-        if spend is None:
-            raise BudgetIntegrityError(f"running attempt has no valid reservation: {path.name}")
-        return spend
+        if reserved is None:
+            raise BudgetIntegrityError(f"running attempt has no valid positive reservation: {name}")
+        if "cost_usd" in rec:
+            raise BudgetIntegrityError(f"running attempt also states a cost, which is ambiguous: {name}")
+        return reserved
     if status == "refused":
         # Refused only before a process started: zero cost, and never marked as invoked.
         if isinstance(rec.get("cost_usd"), bool) or rec.get("cost_usd") != 0 or rec.get("invoked") is True:
-            raise BudgetIntegrityError(f"refused attempt must cost zero and not be invoked: {path.name}")
+            raise BudgetIntegrityError(f"refused attempt must cost zero and not be invoked: {name}")
         return 0.0
     spend = valid_cost(rec.get("cost_usd"))
     if spend is None:
-        raise BudgetIntegrityError(f"attempt has no valid cost: {path.name}")
+        raise BudgetIntegrityError(f"attempt has no valid cost: {name}")
+    if status == "stale":
+        if reserved is None:
+            raise BudgetIntegrityError(f"stale archive lost its reservation: {name}")
+        if spend < reserved:
+            raise BudgetIntegrityError(f"stale archive cost is below its reservation: {name}")
     return spend
 
 
@@ -485,7 +552,14 @@ class AttemptStore:
         os.replace(tmp, self.path(key))
 
     def spent(self) -> float:
-        return sum(_attempt_spend(p) for p in self.dir.glob("*.json"))
+        return _finite_total(sum(_attempt_spend(p) for p in self.dir.glob("*.json")))
+
+
+def _finite_total(total: float) -> float:
+    """A sum of valid costs can still overflow to infinity. Treat that as unknown spend, not as a number."""
+    if not math.isfinite(total):
+        raise BudgetIntegrityError("attempt spend total is not finite")
+    return total
 
 
 def _attempt_spend(path: Path, since: str = "") -> float:
@@ -507,7 +581,7 @@ def spent_since(runtime: Path, since: str) -> float:
     total = 0.0
     for p in (runtime / "attempts").glob("*/*.json"):
         total += _attempt_spend(p, since)
-    return total
+    return _finite_total(total)
 
 
 def input_digest(*parts: str) -> str:
@@ -530,7 +604,7 @@ def _archive_running(store: AttemptStore, key: str, prior: dict) -> None:
 
     The archive is written before the original is removed. A crash between the two steps over-counts the
     reservation (it appears twice). That is the safe direction; it never under-counts."""
-    reserved = valid_cost(prior.get("reserved_usd"))
+    reserved = valid_reservation(prior.get("reserved_usd"))
     if reserved is None:
         raise BudgetIntegrityError(f"cannot archive {key}: its reservation is invalid")
     stamp = time.strftime("%Y%m%dT%H%M%S", time.gmtime())
@@ -552,7 +626,13 @@ def guarded_invoke(store: AttemptStore, key: str, repo: Path, profile: RoleProfi
 
     Only a completed attempt with the same input digest is reused. A refused call (rejected before any process
     started) costs nothing. A call that started without a valid reported cost keeps its full reservation.
-    Unreadable or invalid history raises BudgetIntegrityError before anything is started."""
+    Unreadable or invalid history raises BudgetIntegrityError before anything is started. An invalid reservation
+    (profile.budget_usd must be finite and strictly positive) raises InvalidReservation before any record is
+    written and before any executor is called."""
+    reservation = valid_reservation(profile.budget_usd)
+    if reservation is None:
+        raise InvalidReservation(f"profile budget_usd {profile.budget_usd!r} is not a finite, strictly positive "
+                                 "reservation; nothing was recorded or started")
     prior = store.read(key)  # raises on corrupt history
     if prior and prior.get("status") == "completed" and prior.get("input_digest") == digest:
         return {**prior, "resumed": True}
@@ -560,22 +640,22 @@ def guarded_invoke(store: AttemptStore, key: str, repo: Path, profile: RoleProfi
         _archive_running(store, key, prior)
     cap = run_budget_cap()
     spent = spend_fn() if spend_fn else store.spent()
-    if spent + profile.budget_usd > cap:
+    if spent + reservation > cap:
         raise BudgetExceeded(f"run budget ${cap:.2f} would be exceeded by {key}; spent ${spent:.2f}")
     started = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     store.write(key, {"status": "running", "role": profile.role, "started": started, "input_digest": digest,
-                      "reserved_usd": profile.budget_usd})
+                      "reserved_usd": reservation})
     try:
-        result = invoke_agent(repo, profile, prompt, cwd, expected, raw_dir, profile.budget_usd, executor=executor)
+        result = invoke_agent(repo, profile, prompt, cwd, expected, raw_dir, reservation, executor=executor)
     except AgentRefused as exc:
         store.write(key, {"status": "refused", "role": profile.role, "started": started, "input_digest": digest,
                           "cost_usd": 0.0, "invoked": False, "reason": str(exc)})
         raise
     except BaseException as exc:
         store.write(key, {"status": "interrupted", "role": profile.role, "started": started, "input_digest": digest,
-                          "cost_usd": profile.budget_usd, "invoked": True, "reason": repr(exc)})
+                          "cost_usd": reservation, "invoked": True, "reason": repr(exc)})
         raise
-    cost = result.cost_usd if result.cost_known else profile.budget_usd
+    cost = result.cost_usd if result.cost_known else reservation
     record = {"status": result.status, "role": profile.role, "started": started,
               "finished": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "input_digest": digest,
               "cost_usd": cost, "cost_known": result.cost_known, "invoked": True,

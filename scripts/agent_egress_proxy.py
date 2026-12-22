@@ -120,6 +120,122 @@ def parse_connect_request(header: bytes) -> ConnectRequest:
     return ConnectRequest(authority=authority, trailing_bytes=trailing)
 
 
+def parse_client_hello_sni(message: bytes) -> str:
+    """Extract exactly one DNS SNI from a complete TLS ClientHello handshake message."""
+    if len(message) < 4 or message[0] != 1:
+        raise ProxyProtocolError(403, "TLS ClientHello is required")
+    declared = int.from_bytes(message[1:4], "big")
+    body = message[4:]
+    if declared != len(body) or declared > 65536:
+        raise ProxyProtocolError(400, "invalid TLS ClientHello length")
+    if len(body) < 34:
+        raise ProxyProtocolError(400, "truncated TLS ClientHello")
+    pos = 34
+    if pos >= len(body):
+        raise ProxyProtocolError(400, "truncated TLS session id")
+    session_len = body[pos]
+    pos += 1 + session_len
+    if pos + 2 > len(body):
+        raise ProxyProtocolError(400, "truncated TLS cipher suites")
+    cipher_len = int.from_bytes(body[pos:pos + 2], "big")
+    pos += 2 + cipher_len
+    if pos >= len(body):
+        raise ProxyProtocolError(400, "truncated TLS compression methods")
+    compression_len = body[pos]
+    pos += 1 + compression_len
+    if pos + 2 > len(body):
+        raise ProxyProtocolError(400, "TLS ClientHello has no extensions")
+    extension_len = int.from_bytes(body[pos:pos + 2], "big")
+    pos += 2
+    if pos + extension_len != len(body):
+        raise ProxyProtocolError(400, "invalid TLS extension length")
+
+    end = pos + extension_len
+    names: list[str] = []
+    while pos < end:
+        if pos + 4 > end:
+            raise ProxyProtocolError(400, "truncated TLS extension")
+        kind = int.from_bytes(body[pos:pos + 2], "big")
+        size = int.from_bytes(body[pos + 2:pos + 4], "big")
+        pos += 4
+        value = body[pos:pos + size]
+        if len(value) != size:
+            raise ProxyProtocolError(400, "truncated TLS extension data")
+        pos += size
+        if kind != 0:
+            continue
+        if len(value) < 2:
+            raise ProxyProtocolError(400, "invalid TLS server_name extension")
+        list_len = int.from_bytes(value[:2], "big")
+        if list_len != len(value) - 2:
+            raise ProxyProtocolError(400, "invalid TLS server_name list length")
+        p = 2
+        while p < len(value):
+            if p + 3 > len(value):
+                raise ProxyProtocolError(400, "truncated TLS server_name entry")
+            name_type = value[p]
+            name_len = int.from_bytes(value[p + 1:p + 3], "big")
+            p += 3
+            raw_name = value[p:p + name_len]
+            if len(raw_name) != name_len:
+                raise ProxyProtocolError(400, "truncated TLS server name")
+            p += name_len
+            if name_type != 0:
+                raise ProxyProtocolError(403, "only DNS SNI is accepted")
+            try:
+                names.append(raw_name.decode("ascii").lower())
+            except UnicodeDecodeError as exc:
+                raise ProxyProtocolError(400, "non-ASCII TLS server name") from exc
+    if len(names) != 1:
+        raise ProxyProtocolError(403, "exactly one TLS DNS SNI is required")
+    if names[0] != ALLOWED_HOST:
+        raise ProxyProtocolError(403, "TLS SNI is not allow-listed")
+    return names[0]
+
+
+def read_tls_client_hello(client: socket.socket, initial: bytes = b"", timeout: float = 10.0) -> bytes:
+    """Read and validate TLS ClientHello. Return the original wire bytes unchanged."""
+    deadline = time.monotonic() + timeout
+    wire = bytearray(initial)
+    record_offset = 0
+    handshake = bytearray()
+    while time.monotonic() < deadline:
+        while len(wire) - record_offset >= 5:
+            content_type = wire[record_offset]
+            version = wire[record_offset + 1:record_offset + 3]
+            record_len = int.from_bytes(wire[record_offset + 3:record_offset + 5], "big")
+            if content_type != 22 or version[0] != 3 or record_len > 18432:
+                raise ProxyProtocolError(403, "TLS handshake record is required")
+            record_end = record_offset + 5 + record_len
+            if len(wire) < record_end:
+                break
+            handshake.extend(wire[record_offset + 5:record_end])
+            record_offset = record_end
+            if len(handshake) >= 4:
+                if handshake[0] != 1:
+                    raise ProxyProtocolError(403, "TLS ClientHello is required")
+                message_len = int.from_bytes(handshake[1:4], "big")
+                if message_len > 65536:
+                    raise ProxyProtocolError(400, "TLS ClientHello exceeds size limit")
+                if len(handshake) >= 4 + message_len:
+                    parse_client_hello_sni(bytes(handshake[:4 + message_len]))
+                    return bytes(wire)
+        if len(wire) > 128 * 1024:
+            raise ProxyProtocolError(431, "TLS ClientHello exceeds buffer limit")
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        client.settimeout(remaining)
+        try:
+            block = client.recv(4096)
+        except socket.timeout as exc:
+            raise ProxyProtocolError(408, "TLS ClientHello timed out") from exc
+        if not block:
+            raise ProxyProtocolError(400, "client closed before TLS ClientHello")
+        wire.extend(block)
+    raise ProxyProtocolError(408, "TLS ClientHello timed out")
+
+
 class _ThreadingTCPServer(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
     daemon_threads = True
@@ -313,13 +429,17 @@ class ProviderEgressBroker:
         request: ConnectRequest | None = None
         try:
             request = parse_connect_request(self._read_header(client))
-            upstream = self._connect_pinned_upstream()
+            # Complete CONNECT, then validate the inner TLS SNI before any
+            # upstream socket is opened. TLS remains end-to-end and opaque.
             client.sendall(
                 b"HTTP/1.1 200 Connection Established\r\n"
                 b"Proxy-Agent: BANTAY-Provider-Only-Broker\r\n\r\n"
             )
-            sent, received = self._tunnel(client, upstream, request.trailing_bytes)
-            self._log("allow", source_ip, "pinned_provider_connect", sent, received)
+            client_hello = read_tls_client_hello(client, request.trailing_bytes)
+            upstream = self._connect_pinned_upstream()
+            sent, received = self._tunnel(client, upstream, client_hello)
+            self._log("allow", source_ip, "pinned_provider_connect_and_sni", sent, received)
+
         except ProxyProtocolError as exc:
             self._send_response(client, exc.status, exc.reason)
             self._log("deny", source_ip, exc.reason, 0, 0)

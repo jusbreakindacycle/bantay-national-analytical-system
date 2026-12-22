@@ -40,7 +40,7 @@ def base_env():
         "GITHUB_REPOSITORY": wif.EXPECTED_REPOSITORY,
         "GITHUB_REF": wif.EXPECTED_BRANCH,
         "GITHUB_EVENT_NAME": "workflow_dispatch",
-        "GITHUB_REF_PROTECTED": "true",
+        "BANTAY_GITHUB_REF_PROTECTED": "true",
         "GITHUB_JOB": "anthropic-wif-authentication-only",
         "GITHUB_WORKFLOW_REF": (
             "jusbreakindacycle/bantay-national-analytical-system/"
@@ -89,7 +89,7 @@ class WifConfigTests(unittest.TestCase):
         for key, value in (
             ("GITHUB_REF", "refs/heads/feat/not-main"),
             ("GITHUB_EVENT_NAME", "pull_request"),
-            ("GITHUB_REF_PROTECTED", "false"),
+            ("BANTAY_GITHUB_REF_PROTECTED", "false"),
             ("GITHUB_JOB", "engineering-tests"),
             ("GITHUB_REPOSITORY", "someone/fork"),
         ):

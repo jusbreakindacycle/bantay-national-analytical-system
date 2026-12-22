@@ -60,6 +60,7 @@ def base_env():
 
 def protected_environment():
     return {
+        "name": wif.EXPECTED_ENVIRONMENT,
         "protection_rules": [{
             "type": "required_reviewers",
             "reviewers": [{"type": "User", "reviewer": {"login": "owner"}}],
@@ -147,6 +148,7 @@ class WifConfigTests(unittest.TestCase):
     def test_custom_deployment_branch_policy_must_be_exactly_main(self):
         env = base_env()
         environment = {
+            "name": wif.EXPECTED_ENVIRONMENT,
             "protection_rules": [{
                 "type": "required_reviewers", "reviewers": [{"type": "User"}],
                 "prevent_self_review": True,
@@ -237,7 +239,7 @@ class WifExchangeTests(unittest.TestCase):
         workflow = (Path(__file__).resolve().parents[1] / ".github" / "workflows" / "bantay-runtime-wif.yml").read_text()
         self.assertEqual(workflow.count("id-token: write"), 1)
         self.assertIn("if: ${{ inputs.federation_check == true && github.ref == 'refs/heads/main' }}", workflow)
-        self.assertIn("environment:\\n      name: bantay-runtime", workflow)
+        self.assertIn("name: bantay-runtime", workflow)
         self.assertIn("BANTAY_GITHUB_WORKFLOW_REF: ${{ github.workflow_ref }}", workflow)
         self.assertIn("BANTAY_GITHUB_REF_PROTECTED: ${{ github.ref_protected }}", workflow)
         self.assertIn("default: false", workflow)

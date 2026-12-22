@@ -446,7 +446,7 @@ class ProviderEgressBroker:
                 self._send_response(client, exc.status, exc.reason)
             self._log("deny", source_ip, exc.reason, 0, 0)
         except OSError:
-            if upstream is None:
+            if upstream is None and not tunnel_established:
                 self._send_response(client, 502, "provider connection failed")
             self._log("deny", source_ip, "provider_connect_failed", 0, 0)
         finally:

@@ -77,8 +77,14 @@ class NetworkPolicyTests(unittest.TestCase):
 
     def test_fake_preflight_uses_no_public_provider_address_or_live_api(self):
         source = Path(network.__file__).read_text(encoding="utf-8")
-        self.assertIn('["127.0.0.1"]', source)
-        self.assertIn("_test_only_allow_non_global=True", source)
+        command = network._broker_service_command(
+            "bantay-proxy", Path("/run/bantay/broker-code"), network.HOST_ADDRESS,
+            network.AGENT_ADDRESS, 40000, "bantay-proxy-unit",
+        )
+        broker_code = command[command.index("-c") + 1]
+        self.assertIn('[sys.argv[5]]', broker_code)
+        self.assertIn('"127.0.0.1"', command)
+        self.assertIn("_test_only_allow_non_global=True", broker_code)
         self.assertIn("real_provider_contacted", source)
         self.assertIn('"real_provider_contacted": False', source)
         self.assertIn('"real_agent_started": False', source)

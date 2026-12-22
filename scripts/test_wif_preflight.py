@@ -242,6 +242,14 @@ class WifExchangeTests(unittest.TestCase):
                 {"value": "eyJ" + "i" * 160}, access
             ]))
 
+    def test_shorter_token_expiry_is_refused_when_rule_requires_600_seconds(self):
+        access = successful_exchange()
+        access["expires_in"] = 300
+        with self.assertRaises(wif.WifPreflightError):
+            wif.exchange_wif_token(base_env(), FakeOpener([
+                {"value": "eyJ" + "i" * 160}, access
+            ]))
+
     def test_access_token_is_never_accepted_from_a_non_wif_prefix(self):
         access = successful_exchange()
         access["access_token"] = "not-an-anthropic-wif-token"

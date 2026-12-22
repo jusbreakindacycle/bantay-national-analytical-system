@@ -19,6 +19,18 @@ import urllib.request
 import uuid
 from typing import Callable
 
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Do not forward OIDC assertions or exchange bodies to redirected hosts."""
+
+    def redirect_request(self, request, fp, code, message, headers, newurl):
+        return None
+
+
+def _safe_urlopen(request, timeout=15):
+    opener = urllib.request.build_opener(_NoRedirectHandler())
+    return opener.open(request, timeout=timeout)
+
 EXPECTED_REPOSITORY = "jusbreakindacycle/bantay-national-analytical-system"
 EXPECTED_BRANCH = "refs/heads/main"
 EXPECTED_ENVIRONMENT = "bantay-runtime"
@@ -97,7 +109,7 @@ def federation_config(env: dict[str, str]) -> dict:
     }
 
 
-def _github_request(url: str, token: str, opener: Callable) -> dict:
+def _github_request(url: str, token: str, opener: Callable = _safe_urlopen) -> dict:
     request = urllib.request.Request(
         url,
         headers={
@@ -123,7 +135,7 @@ def _github_request(url: str, token: str, opener: Callable) -> dict:
     return value
 
 
-def verify_protected_environment(env: dict[str, str], opener: Callable = urllib.request.urlopen) -> dict:
+def verify_protected_environment(env: dict[str, str], opener: Callable = _safe_urlopen) -> dict:
     github_token = _required(env, "GITHUB_TOKEN")
     url = f"{GITHUB_API}/repos/{EXPECTED_REPOSITORY}/environments/{EXPECTED_ENVIRONMENT}"
     body = _github_request(url, github_token, opener)
@@ -169,7 +181,14 @@ def verify_protected_environment(env: dict[str, str], opener: Callable = urllib.
 
 def _oidc_url(raw_url: str) -> str:
     parts = urllib.parse.urlsplit(raw_url)
-    if parts.scheme != "https" or parts.hostname != "pipelines.actions.githubusercontent.com":
+    if (
+        parts.scheme != "https"
+        or parts.hostname != "pipelines.actions.githubusercontent.com"
+        or parts.port not in (None, 443)
+        or parts.username is not None
+        or parts.password is not None
+        or parts.fragment
+    ):
         raise WifPreflightError("GitHub OIDC request URL is not the expected Actions issuer")
     query = urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
     query = [(key, value) for key, value in query if key != "audience"]
@@ -177,7 +196,7 @@ def _oidc_url(raw_url: str) -> str:
     return urllib.parse.urlunsplit((parts.scheme, parts.netloc, parts.path, urllib.parse.urlencode(query), ""))
 
 
-def _post_json(url: str, body: dict, opener: Callable) -> dict:
+def _post_json(url: str, body: dict, opener: Callable = _safe_urlopen) -> dict:
     payload = json.dumps(body, separators=(",", ":"), allow_nan=False).encode("utf-8")
     request = urllib.request.Request(
         url,
@@ -202,7 +221,7 @@ def _post_json(url: str, body: dict, opener: Callable) -> dict:
     return value
 
 
-def exchange_wif_token(env: dict[str, str], opener: Callable = urllib.request.urlopen) -> dict:
+def exchange_wif_token(env: dict[str, str], opener: Callable = _safe_urlopen) -> dict:
     config = federation_config(env)
     actions_url = _required(env, "ACTIONS_ID_TOKEN_REQUEST_URL")
     actions_request_token = _required(env, "ACTIONS_ID_TOKEN_REQUEST_TOKEN")
@@ -262,7 +281,7 @@ def exchange_wif_token(env: dict[str, str], opener: Callable = urllib.request.ur
     return result
 
 
-def run_preflight(env: dict[str, str], opener: Callable = urllib.request.urlopen) -> dict:
+def run_preflight(env: dict[str, str], opener: Callable = _safe_urlopen) -> dict:
     validate_context(env)
     protected = verify_protected_environment(env, opener)
     exchanged = exchange_wif_token(env, opener)

@@ -46,7 +46,7 @@ jobs:
       - name: Engineering runner, status and agent-layer tests
         # Controlled fake agents only. The real-agent smoke test is skipped unless
         # BANTAY_REAL_AGENT_SMOKE=1, which CI never sets (it uses the owner's account quota).
-        run: python3 -m unittest scripts/test_engineering_status.py scripts/test_engineering_orchestrator.py scripts/test_agent_layer.py scripts/test_agent_runtime_preflight.py scripts/test_agent_egress_proxy.py scripts/test_agent_runtime_network.py -v
+        run: python3 -m unittest scripts/test_engineering_status.py scripts/test_engineering_orchestrator.py scripts/test_agent_layer.py scripts/test_agent_runtime_preflight.py scripts/test_agent_egress_proxy.py scripts/test_agent_runtime_network.py scripts/test_wif_preflight.py -v
 
   agent-provider-network-preflight:
     name: Agent provider network isolation preflight (fake only)

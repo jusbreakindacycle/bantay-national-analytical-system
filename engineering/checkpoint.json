@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_utc": "2026-12-22T06:00:00Z",
+  "updated_utc": "2026-12-22T06:16:00Z",
   "canonical_main_sha": "924d81b4d2c637152e39b54c9022eb79b964f2708c6a7f4c953d975453d3f24d",
   "mode": "synthetic-only",
   "milestone": "E2 - systemd filesystem/process and fake provider-only network boundaries verified on GitHub-hosted VM; WIF authentication-only workflow and tests implemented; live federation and Claude credential handoff blocked on external admin configuration; real-agent execution disabled",
@@ -188,8 +188,8 @@
     },
     {
       "id": "BLK-ANTHROPIC-WIF-CONFIG",
-      "blocker": "The WIF code and mocked workflow are implemented, but live setup needs an Anthropic Console administrator to create the GitHub Actions issuer, scoped service account, and exact federation rule, plus GitHub repository Administration permission to create/configure the bantay-runtime environment with required reviewers, prevent-self-review, and main-only deployment policy. The connected GitHub actions available here are read-only for environment settings, and no Anthropic Console administration connection is available. Owner authorization is recorded; this is an access/integration limitation, not an outstanding approval request. Do not trigger the WIF job until these resources are configured and verified.",
-      "decision_ref": "AUTH-RUNTIME-ISOLATION",
+      "blocker": "Owner authorization is recorded. Live setup still requires an Anthropic Console administrator to create the GitHub Actions issuer, scoped service account, and exact federation rule, plus GitHub repository Administration access to create/configure the bantay-runtime environment with required reviewers, prevent-self-review, and a main-only deployment policy. The WIF workflow is currently on the unmerged draft PR16 branch and cannot be dispatched from the default branch until the ordered PR stack is separately reviewed and authorized for merge. No Anthropic Console administration or GitHub environment-write interface is available in this execution environment. Do not dispatch WIF until those resources are provisioned and the workflow reaches main.",
+      "decision_ref": "AUTH-ANTHROPIC-WIF",
       "task_refs": [
         "T-19",
         "T-20",
@@ -290,8 +290,8 @@
     },
     {
       "id": "AUTH-ANTHROPIC-WIF",
-      "question": "Owner authorized Anthropic WIF and protected bantay-runtime configuration on 2026-12-22; live provisioning and verification remain blocked because no Anthropic Console admin or GitHub repository Administration write connection is available in this execution environment.",
-      "status": "open"
+      "question": "Owner authorized Anthropic WIF and protected bantay-runtime configuration on 2026-12-22. Live provisioning and verification remain blocked by unavailable Anthropic Console administration and GitHub repository Administration write access in this execution environment.",
+      "status": "authorized"
     }
   ],
   "branches_and_prs": [

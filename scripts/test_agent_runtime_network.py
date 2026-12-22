@@ -46,6 +46,29 @@ class NetworkPolicyTests(unittest.TestCase):
         self.assertIn('"iifname", host_veth, "drop"', source)
         self.assertIn('"forward", "iifname", host_veth, "drop"', source)
 
+    def test_broker_runs_as_separate_non_root_service_with_pinned_egress(self):
+        command = network._broker_service_command(
+            "bantay-proxy",
+            Path("/run/bantay/broker-code"),
+            network.HOST_ADDRESS,
+            network.AGENT_ADDRESS,
+            40000,
+            "bantay-proxy-unit",
+        )
+        self.assertIn("--property=User=bantay-proxy", command)
+        self.assertIn("--property=NoNewPrivileges=yes", command)
+        self.assertIn("--property=ProtectSystem=strict", command)
+        self.assertIn("--property=IPAddressAllow=127.0.0.1/32 169.254.240.2/32", command)
+        self.assertIn("--property=IPAddressDeny=any", command)
+
+    def test_agent_and_broker_use_distinct_systemd_services(self):
+        source = Path(network.__file__).read_text(encoding="utf-8")
+        self.assertIn('broker_unit = unit + "-broker"', source)
+        self.assertIn("_wait_unit_active(broker_unit)", source)
+        self.assertIn('["systemctl", "stop", f"{broker_unit}.service"]', source)
+        self.assertNotIn("broker = ProviderEgressBroker(", source)
+
+
     def test_fake_preflight_uses_no_public_provider_address_or_live_api(self):
         source = Path(network.__file__).read_text(encoding="utf-8")
         self.assertIn('["127.0.0.1"]', source)

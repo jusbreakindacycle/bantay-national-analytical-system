@@ -181,7 +181,7 @@ class BrokerTests(unittest.TestCase):
         response = self.request(
             b"CONNECT api.anthropic.com:443 HTTP/1.1\r\n"
             b"Host: api.anthropic.com:443\r\n"
-            b"Proxy-Authorization: " + secret + b"\r\n\r\nPING"
+            b"Proxy-Authorization: " + secret + b"\r\n\r\n"
         )
         self.assertIn(b"200 Connection Established", response)
         log_text = repr(self.events)

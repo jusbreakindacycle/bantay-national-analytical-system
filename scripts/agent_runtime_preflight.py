@@ -253,7 +253,21 @@ def run_preflight(timeout: int = DEFAULT_TIMEOUT_SECONDS) -> dict:
             check=False,
         )
         if result.returncode != 0:
-            detail = (result.stderr or result.stdout).strip().replace("\n", " ")[:500]
+            details = [result.stderr or "", result.stdout or ""]
+            for diagnostic in (
+                ["systemctl", "show", f"{unit}.service", "-p", "Result", "-p", "ExecMainCode",
+                 "-p", "ExecMainStatus", "-p", "StatusText"],
+                ["journalctl", "-u", f"{unit}.service", "--no-pager", "-n", "60", "-o", "cat"],
+            ):
+                try:
+                    captured = subprocess.run(diagnostic, capture_output=True, text=True, timeout=10, check=False)
+                    if captured.stdout.strip():
+                        details.append(captured.stdout.strip())
+                    if captured.stderr.strip():
+                        details.append(captured.stderr.strip())
+                except (OSError, subprocess.TimeoutExpired) as exc:
+                    details.append(f"diagnostic unavailable: {exc}")
+            detail = " | ".join(part.replace("\\n", " ") for part in details if part.strip())[:1200]
             raise PreflightError(f"systemd isolation probe failed closed (exit {result.returncode}): {detail}")
         if "BANTAY_RUNTIME_FILESYSTEM_PREFLIGHT_PASS" not in result.stdout:
             raise PreflightError("isolated probe exited without its success marker")

@@ -47,7 +47,7 @@ def validate_context(env: dict[str, str]) -> dict:
         raise WifPreflightError("WIF is permitted only from refs/heads/main")
     if _required(env, "GITHUB_EVENT_NAME") != "workflow_dispatch":
         raise WifPreflightError("WIF preflight is manual-dispatch only")
-    if _required(env, "GITHUB_REF_PROTECTED").lower() != "true":
+    if _required(env, "BANTAY_GITHUB_REF_PROTECTED").lower() != "true":
         raise WifPreflightError("the main branch is not reported as protected by GitHub")
     if _required(env, "GITHUB_JOB") != "anthropic-wif-authentication-only":
         raise WifPreflightError("OIDC is restricted to the dedicated WIF authentication job")
@@ -127,6 +127,8 @@ def verify_protected_environment(env: dict[str, str], opener: Callable = urllib.
     github_token = _required(env, "GITHUB_TOKEN")
     url = f"{GITHUB_API}/repos/{EXPECTED_REPOSITORY}/environments/{EXPECTED_ENVIRONMENT}"
     body = _github_request(url, github_token, opener)
+    if body.get("name") != EXPECTED_ENVIRONMENT:
+        raise WifPreflightError("GitHub returned a different deployment environment")
     rules = body.get("protection_rules")
     if not isinstance(rules, list):
         raise WifPreflightError("bantay-runtime environment has no protection rules")
@@ -218,7 +220,7 @@ def exchange_wif_token(env: dict[str, str], opener: Callable = urllib.request.ur
     if not isinstance(oidc_payload, dict) or not isinstance(oidc_payload.get("value"), str):
         raise WifPreflightError("GitHub OIDC response did not contain a token")
     assertion = oidc_payload["value"]
-    if len(assertion) < 100 or len(assertion) > 32768:
+    if len(assertion) < 100 or len(assertion) > 16 * 1024:
         raise WifPreflightError("GitHub OIDC assertion size is outside the expected bounds")
 
     request_body = {

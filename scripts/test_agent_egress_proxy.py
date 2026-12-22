@@ -53,6 +53,20 @@ class FakeUpstream:
         self.thread.join(timeout=2)
 
 
+def client_hello(server_name="api.anthropic.com"):
+    import ssl
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.check_hostname = False
+    incoming = ssl.MemoryBIO()
+    outgoing = ssl.MemoryBIO()
+    wrapped = context.wrap_bio(incoming, outgoing, server_side=False, server_hostname=server_name)
+    try:
+        wrapped.do_handshake()
+    except ssl.SSLWantReadError:
+        pass
+    return outgoing.read()
+
+
 class BrokerTests(unittest.TestCase):
     def setUp(self):
         self.events = []
@@ -72,18 +86,19 @@ class BrokerTests(unittest.TestCase):
         self.broker.close()
         self.upstream.close()
 
-    def request(self, raw: bytes) -> bytes:
+    def request(self, raw: bytes, sni="api.anthropic.com") -> bytes:
         client = socket.create_connection((self.host, self.port), timeout=3)
         client.settimeout(3)
         client.sendall(raw)
         response = bytearray()
         try:
-            while b"\r\n\r\n" not in response:
+            while b"\\r\\n\\r\\n" not in response:
                 block = client.recv(4096)
                 if not block:
                     break
                 response.extend(block)
-            if b"200 Connection Established\r\n" in response:
+            if b"200 Connection Established\\r\\n" in response:
+                client.sendall(client_hello(sni))
                 while b"fake-provider-response" not in response:
                     block = client.recv(4096)
                     if not block:
@@ -102,9 +117,20 @@ class BrokerTests(unittest.TestCase):
         )
         self.assertIn(b"200 Connection Established", response)
         self.assertIn(b"fake-provider-response", response)
-        self.assertEqual(bytes(self.upstream.received[:4]), b"PING")
+        self.assertEqual(bytes(self.upstream.received[:1]), b"\\x16")
         self.assertEqual(self.events[-1]["decision"], "allow")
         self.assertEqual(self.events[-1]["destination"], "api.anthropic.com:443")
+
+    def test_tls_sni_must_match_even_when_connect_authority_is_allowed(self):
+        before = self.upstream.connections
+        response = self.request(
+            b"CONNECT api.anthropic.com:443 HTTP/1.1\\r\\nHost: api.anthropic.com:443\\r\\n\\r\\n",
+            sni="evil.example",
+        )
+        self.assertIn(b"200 Connection Established", response)
+        self.assertEqual(self.upstream.connections, before)
+        self.assertEqual(self.events[-1]["decision"], "deny")
+        self.assertEqual(self.events[-1]["reason"], "TLS SNI is not allow-listed")
 
     def test_disallowed_hostname_is_refused_without_upstream_connection(self):
         before = self.upstream.connections

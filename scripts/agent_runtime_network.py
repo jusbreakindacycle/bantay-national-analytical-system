@@ -113,8 +113,8 @@ if __import__("os").getuid() == 0:
 s = socket.create_connection((host, proxy_port), timeout=3)
 s.settimeout(3)
 s.sendall(
-    b"CONNECT api.anthropic.com:443 HTTP/1.1\\r\\n"
-    b"Host: api.anthropic.com:443\\r\\n\\r\\n"
+    b"CONNECT api.anthropic.com:443 HTTP/1.1\r\n"
+    b"Host: api.anthropic.com:443\r\n\r\n"
 )
 data = bytearray()
 while b"\r\n\r\n" not in data:
@@ -338,7 +338,7 @@ def run_network_preflight(timeout: int = NETWORK_TIMEOUT_SECONDS) -> dict:
             raise NetworkPreflightError("broker did not record the approved fake-provider CONNECT")
         if not any(e.get("decision") == "deny" and e.get("reason") == "destination is not allow-listed" for e in broker_events):
             raise NetworkPreflightError("broker did not record the disallowed-host refusal")
-        if bytes(fake_upstream.received[:1]) != b"\\x16":
+        if not fake_upstream.received or fake_upstream.received[0] != 22:
             raise NetworkPreflightError("fake provider did not receive the TLS ClientHello tunnel bytes")
         if blocked_listener is not None:
             blocked_listener.settimeout(0.2)

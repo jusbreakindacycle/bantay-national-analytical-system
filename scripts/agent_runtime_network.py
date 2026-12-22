@@ -408,8 +408,8 @@ def run_network_preflight(timeout: int = NETWORK_TIMEOUT_SECONDS) -> dict:
             with socket.create_connection((HOST_ADDRESS, BROKER_PORT), timeout=3) as host_probe:
                 host_probe.settimeout(3)
                 host_probe.sendall(
-                    b"CONNECT api.anthropic.com:443 HTTP/1.1\\r\\n"
-                    b"Host: api.anthropic.com:443\\r\\n\\r\\n"
+                    b"CONNECT api.anthropic.com:443 HTTP/1.1\r\n"
+                    b"Host: api.anthropic.com:443\r\n\r\n"
                 )
                 host_response = host_probe.recv(1024)
         except OSError as exc:

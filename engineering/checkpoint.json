@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
-  "updated_utc": "2026-12-20T06:22:29Z",
+  "updated_utc": "2026-12-22T04:25:00Z",
   "canonical_main_sha": "924d81b4d2c637152e39b54c9022eb79b964f2708c6a7f4c953d975453d3f24d",
   "mode": "synthetic-only",
-  "milestone": "E2 - persistent orchestration installed and demonstrated end-to-end on a synthetic CI task; owner review pending",
-  "active_task": "T-04",
-  "next_eligible_task": "T-04 persistent orchestrator runner (in progress on this branch)",
+  "milestone": "E2 - persistent engineering orchestration installed; runtime isolation design and verification in progress; real-agent execution remains disabled",
+  "active_task": null,
+  "next_eligible_task": null,
   "completed": [
     {
       "id": "T-01",
@@ -73,63 +73,102 @@
   ],
   "blocked": [
     {
-      "id": "T-10",
+      "id": "BLK-INDEPENDENT-REVIEW",
       "blocker": "No named independent human reviewer",
       "decision_ref": "D-01",
       "unblocks": [
         "any 'reviewed' status",
         "release recommendation"
-      ]
+      ],
+      "task_refs": []
     },
     {
-      "id": "T-11",
+      "id": "BLK-MERGE-AUTHORITY",
       "blocker": "Merge of PRs #2, #4, #5, #6, #9, #10, #11, #12 requires separate authorization",
       "decision_ref": "AUTH-MERGE",
       "unblocks": [
         "any merge"
-      ]
+      ],
+      "task_refs": []
     },
     {
-      "id": "T-12",
+      "id": "BLK-CREDENTIAL-REMEDIATION",
       "blocker": "Literal CI credential on live branches; rotation and history rewrite need separate authorization",
       "decision_ref": "D-02",
       "unblocks": [
         "credential remediation on live branches"
+      ],
+      "task_refs": [
+        "T-11"
       ]
     },
     {
-      "id": "T-13",
+      "id": "BLK-SYNTHETIC-AUTHENTICATION",
       "blocker": "Identity provider and workload identity model not chosen",
       "decision_ref": "D-03",
       "unblocks": [
         "authentication",
         "per-agent identities"
+      ],
+      "task_refs": [
+        "T-12"
       ]
     },
     {
-      "id": "T-14",
+      "id": "BLK-CODEX-RUNTIME",
       "blocker": "Codex runtime test blocked: not logged in; no paid API use authorized. Skill discovery and .codex/agents format unverified.",
       "decision_ref": "AUTH-CODEX-LOGIN",
       "unblocks": [
         "runtime verification of the skill and role files",
         "codex exec based loop"
+      ],
+      "task_refs": [
+        "T-07"
       ]
     },
     {
-      "id": "T-15",
+      "id": "BLK-SCHEDULER",
       "blocker": "No scheduler or background runner configured or tested; 'continue working all day' not operational",
       "decision_ref": "AUTH-SCHEDULER",
       "unblocks": [
         "unattended continuation"
+      ],
+      "task_refs": [
+        "T-08"
       ]
     },
     {
-      "id": "RT-ISOLATION",
+      "id": "BLK-RUNTIME-ISOLATION",
       "blocker": "Real agent execution is refused: no execution boundary has been verified. Docker daemon starts here but cannot pull images (registry blocked by the sandbox proxy); user namespaces work but no non-root network-restricted boundary with model-provider egress is verified; agent credentials live in a root-only file. Fail-closed gate in place (BANTAY_ISOLATION_VERIFIED).",
       "decision_ref": "AUTH-RUNTIME-ISOLATION",
       "unblocks": [
         "T-13 QA and correction cycles with real agents",
         "any real-agent task"
+      ],
+      "task_refs": [
+        "T-13"
+      ]
+    },
+    {
+      "id": "BLK-REPOSITORY-SECURITY",
+      "blocker": "Dependency and repository vulnerability monitoring is not authorized for configuration; repository security settings and Dependabot remain unchanged.",
+      "decision_ref": "AUTH-REPO-SECURITY",
+      "task_refs": [
+        "T-09"
+      ],
+      "unblocks": [
+        "dependency and vulnerability monitoring"
+      ]
+    },
+    {
+      "id": "BLK-BACKUP-RECOVERY",
+      "blocker": "Backup and recovery validation needs a hosting and custody target before it can be implemented or meaningfully tested.",
+      "decision_ref": "D-08",
+      "task_refs": [
+        "T-10"
+      ],
+      "unblocks": [
+        "backup and recovery validation"
       ]
     }
   ],
@@ -212,6 +251,11 @@
     {
       "id": "AUTH-RUNTIME-ISOLATION",
       "question": "Approve and provide an execution boundary for real agents (non-root, default-deny egress except the model provider, no host credentials beyond one scoped model token), e.g. a container image source the sandbox allows or a VM",
+      "status": "open"
+    },
+    {
+      "id": "AUTH-MERGE",
+      "question": "Authorize the ordered merge of the existing review PRs (#2, #4, #5, #6, #9, #10, #11 and #12) after their applicable review and dependency gates.",
       "status": "open"
     }
   ],
@@ -546,6 +590,10 @@
     {
       "action": "Unverified: setup-python@v6 tag resolution (CI success on 12ceded shows it resolves on the runner)",
       "source": "CI run 49757340913"
+    },
+    {
+      "action": "Owner authorized proceeding with engineering implementation and verification of the isolated agent runtime and related required work. This authorizes implementation planning, test infrastructure, and draft PR work; it does not enable real-agent execution before the enforced runtime and provider identity are verified, and does not authorize merging review PRs.",
+      "source": "Explicit owner approval in ChatGPT conversation, 2026-12-22"
     }
   ],
   "tasks": [
@@ -670,7 +718,7 @@
       "authority": "blocked",
       "completion": "agent",
       "verify": [],
-      "blocker_ref": "AUTH-CODEX-LOGIN",
+      "blocker_ref": "BLK-CODEX-RUNTIME",
       "limitations": [
         "Codex is not logged in; no paid API use authorized"
       ],
@@ -687,7 +735,7 @@
       "authority": "blocked",
       "completion": "agent",
       "verify": [],
-      "blocker_ref": "AUTH-SCHEDULER",
+      "blocker_ref": "BLK-SCHEDULER",
       "limitations": [
         "no scheduling tool in this session; scheduled tasks are not included in the current plan"
       ],
@@ -702,7 +750,7 @@
       "authority": "needs-authorization",
       "completion": "agent",
       "verify": [],
-      "blocker_ref": "AUTH-REPO-SECURITY",
+      "blocker_ref": "BLK-REPOSITORY-SECURITY",
       "limitations": [
         "Dependabot alerts disabled and dependabot.yml absent on main (verified earlier)",
         "backend has no lockfile"
@@ -718,7 +766,7 @@
       "authority": "blocked",
       "completion": "agent",
       "verify": [],
-      "blocker_ref": "D-08",
+      "blocker_ref": "BLK-BACKUP-RECOVERY",
       "limitations": [
         "no backups exist; hosting target not chosen"
       ],
@@ -733,7 +781,7 @@
       "authority": "needs-authorization",
       "completion": "agent",
       "verify": [],
-      "blocker_ref": "D-02",
+      "blocker_ref": "BLK-CREDENTIAL-REMEDIATION",
       "limitations": [
         "literal present on live branches; reuse outside repo unknown"
       ],
@@ -748,7 +796,7 @@
       "authority": "blocked",
       "completion": "agent",
       "verify": [],
-      "blocker_ref": "D-03",
+      "blocker_ref": "BLK-SYNTHETIC-AUTHENTICATION",
       "limitations": [
         "header identity only on EI-02"
       ],
@@ -761,8 +809,8 @@
       "requires": [
         "T-01"
       ],
-      "status": "ready",
-      "authority": "executable",
+      "status": "blocked",
+      "authority": "blocked",
       "completion": "agent",
       "verify": [
         "python3 -m pytest -q scripts/test_traceability_check.py"
@@ -777,7 +825,8 @@
       "allowed_files": [
         "scripts/traceability_check.py",
         "scripts/test_traceability_check.py"
-      ]
+      ],
+      "blocker_ref": "BLK-RUNTIME-ISOLATION"
     }
   ],
   "defects": [
@@ -896,6 +945,13 @@
       "findings": [],
       "detected_utc": "2026-12-20T06:22:29Z",
       "reason": "valid_cost raised an uncontrolled OverflowError for integers too large for a float (reproduced at 6aa2ca8 with 10**400 as a reported cost and as a historical cost_usd), instead of treating them as invalid. Corrected in dda10f4: overflow is an invalid cost; an invalid reported cost keeps the full positive reservation; an invalid historical cost raises BudgetIntegrityError. Regression: AttemptLedgerStrictnessTests. Mutation that removes the overflow handling fails 8 tests."
+    },
+    {
+      "task": "checkpoint-integrity",
+      "stage": "blocker-identifiers",
+      "reason": "The blocked[] records reused task identifiers (T-10 through T-15) for unrelated global blockers, creating collisions with the current task catalogue. Some actual task blockers (T-09 repository security and T-10 backup/recovery) were not represented. Corrected by assigning BLK-* identities, adding explicit task_refs, mapping each blocked task's blocker_ref to a canonical blocker record, adding the missing repository-security and backup blockers, and preserving all owner decisions as open.",
+      "findings": [],
+      "detected_utc": "2026-12-22T04:25:00Z"
     }
   ]
 }

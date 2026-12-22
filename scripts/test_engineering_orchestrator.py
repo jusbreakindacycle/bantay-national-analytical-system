@@ -168,8 +168,8 @@ class ValidationTests(unittest.TestCase):
 
 
     def test_blocker_ids_are_separate_from_task_ids(self):
-        data = checkpoint([task("T-01")], blocked=[
-            {"id": "T-01", "blocker": "wait", "decision_ref": "D-X", "task_refs": ["T-01"]}
+        data = checkpoint([task("BLK-ACCESS")], blocked=[
+            {"id": "BLK-ACCESS", "blocker": "wait", "decision_ref": "D-X", "task_refs": ["BLK-ACCESS"]}
         ])
         errors = orch.validate_full(data)
         self.assertTrue(any("collides with a task id" in e for e in errors))

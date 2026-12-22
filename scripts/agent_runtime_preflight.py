@@ -161,16 +161,21 @@ if not denied(lambda: (other / "other-task-secret.txt").read_text()):
 if not denied(lambda: secret.read_text()):
     raise SystemExit("the host credential probe file was readable")
 
-sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+# RestrictAddressFamilies may deny socket creation itself, which is a valid deny.
 try:
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+except OSError:
+    sock = None
+if sock is not None:
     try:
-        sock.connect(("1.1.1.1", 443))
-    except OSError:
-        pass
-    else:
-        raise SystemExit("direct IP networking unexpectedly succeeded")
-finally:
-    sock.close()
+        try:
+            sock.connect(("1.1.1.1", 443))
+        except OSError:
+            pass
+        else:
+            raise SystemExit("direct IP networking unexpectedly succeeded")
+    finally:
+        sock.close()
 
 # Leave a descendant behind deliberately. KillMode=control-group must remove it
 # when the transient service finishes, even though the main process exits first.

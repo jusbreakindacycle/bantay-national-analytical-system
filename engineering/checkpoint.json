@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
-  "updated_utc": "2026-12-22T05:25:00Z",
+  "updated_utc": "2026-12-22T06:00:00Z",
   "canonical_main_sha": "924d81b4d2c637152e39b54c9022eb79b964f2708c6a7f4c953d975453d3f24d",
   "mode": "synthetic-only",
-  "milestone": "E2 - blocker integrity, systemd filesystem/process isolation, and fake provider-only network path verified on GitHub-hosted VM; WIF authentication-only preflight next; production real-agent execution remains disabled",
+  "milestone": "E2 - systemd filesystem/process and fake provider-only network boundaries verified on GitHub-hosted VM; WIF authentication-only workflow and tests implemented; live federation and Claude credential handoff blocked on external admin configuration; real-agent execution disabled",
   "active_task": null,
-  "next_eligible_task": "T-18 Anthropic WIF authentication-only preflight and protected manual runtime workflow",
+  "next_eligible_task": "T-19 Configure Anthropic GitHub Actions WIF and protected bantay-runtime environment (blocked on external admin setup)",
   "completed": [
     {
       "id": "T-01",
@@ -79,6 +79,11 @@
       "id": "T-17",
       "summary": "Provider-only egress broker and network boundary verified with a fake upstream",
       "evidence": "PR #16 head 2db7d9d754691b01606739db519aa973c400440c59f4ef6e29fc39c17c0ebf21; GitHub Actions run 50975832294 passed all three jobs. Both live Ubuntu 24.04 VM preflights passed: systemd filesystem/process boundary and private network namespace/broker-only egress. The network job ran the broker as a separate non-root systemd service, restricted it to a fake loopback upstream and agent veth, verified CONNECT api.anthropic.com:443 plus matching TLS SNI, rejected a disallowed hostname, and denied direct public IP and non-broker host-port access. No public provider contact or real agent call. Combined engineering suites: 253 tests OK, 7 documented skips."
+    },
+    {
+      "id": "T-18",
+      "summary": "Manual protected Anthropic WIF authentication-only workflow and fail-closed preflight implemented",
+      "evidence": "PR #16 head df1db1c7925aee6af919244533639d65dd9db979d8166c44e39da121a3896719; CI run 50977180471 passed all three jobs. Documentation validator plus 15 validator tests passed. Combined engineering suite Ran 267 tests, OK (skipped=7). WIF mocked tests cover protected-main/workflow/job context, GitHub environment required reviewers/self-review and branch policy, no credential overrides, OIDC audience, no-redirect HTTP, short-lived workspace:inference token response, no token output/persistence, and no inference call. Both systemd filesystem/process and provider-network fake-only VM preflights passed. Live WIF was not dispatched."
     }
   ],
   "blocked": [
@@ -180,6 +185,21 @@
       "unblocks": [
         "backup and recovery validation"
       ]
+    },
+    {
+      "id": "BLK-ANTHROPIC-WIF-CONFIG",
+      "blocker": "The WIF code and mocked workflow are implemented, but live setup needs an Anthropic Console administrator to create the GitHub Actions issuer, scoped service account, and exact federation rule, plus GitHub repository Administration permission to create/configure the bantay-runtime environment with required reviewers, prevent-self-review, and main-only deployment policy. The connected GitHub actions available here are read-only for environment settings, and no Anthropic Console administration connection is available. Owner authorization is recorded; this is an access/integration limitation, not an outstanding approval request. Do not trigger the WIF job until these resources are configured and verified.",
+      "decision_ref": "AUTH-RUNTIME-ISOLATION",
+      "task_refs": [
+        "T-19",
+        "T-20",
+        "T-21"
+      ],
+      "unblocks": [
+        "live WIF authentication-only exchange",
+        "credential handoff into Claude Code",
+        "real-agent runtime smoke and acceptance probe"
+      ]
     }
   ],
   "owner_decisions": [
@@ -266,6 +286,11 @@
     {
       "id": "AUTH-MERGE",
       "question": "Authorize the ordered merge of the existing review PRs (#2, #4, #5, #6, #9, #10, #11 and #12) after their applicable review and dependency gates.",
+      "status": "open"
+    },
+    {
+      "id": "AUTH-ANTHROPIC-WIF",
+      "question": "Owner authorized Anthropic WIF and protected bantay-runtime configuration on 2026-12-22; live provisioning and verification remain blocked because no Anthropic Console admin or GitHub repository Administration write connection is available in this execution environment.",
       "status": "open"
     }
   ],
@@ -616,6 +641,10 @@
     {
       "action": "Owner authorized proceeding with engineering implementation and verification of the isolated agent runtime and related required work. This authorizes implementation planning, test infrastructure, and draft PR work; it does not enable real-agent execution before the enforced runtime and provider identity are verified, and does not authorize merging review PRs.",
       "source": "Explicit owner approval in ChatGPT conversation, 2026-12-22"
+    },
+    {
+      "action": "Owner explicitly authorized whatever resources are needed to proceed with BANTAY runtime isolation, including provider identity and protected runtime setup. The WIF code and mocked tests were implemented without creating credentials or external resources. Anthropic Console and GitHub environment administration could not be performed because no connected admin/write interface is available. The live WIF workflow was not dispatched.",
+      "source": "Explicit owner approval in ChatGPT conversation, 2026-12-22; tool capability reconciliation on 2026-12-22"
     }
   ],
   "tasks": [
@@ -919,11 +948,11 @@
     {
       "id": "T-18",
       "title": "Anthropic WIF authentication-only preflight and protected manual runtime workflow",
-      "requirement": "Implement a manual-only GitHub Actions workflow that, from the canonical main branch and a protected bantay-runtime environment, requests a GitHub OIDC token for audience https://api.anthropic.com and performs a bounded, authentication-only Anthropic WIF token exchange. Validate the returned token metadata and least-privilege workspace:inference scope without printing or persisting either token and without making a model inference call. All normal pull-request CI remains fake-only and receives no id-token permission. Require federation rule, organization, service account and workspace identifiers from non-secret environment variables. Keep the production agent executor fail-closed.",
+      "requirement": "Implement a manual-only GitHub Actions workflow and fail-closed, authentication-only Anthropic WIF preflight. Require canonical protected main, the exact workflow ref and dedicated job, a protected bantay-runtime environment, a strict GitHub OIDC audience, exact federation IDs, workspace:inference scope, and a short token lifetime. Reject credential-precedence conflicts and redirects. Add mocked tests and CI verification. The preflight must not persist or print either token, hand a token to Claude Code, or make a model inference call. The live Console and GitHub environment setup is tracked separately.",
       "requires": [
         "T-17"
       ],
-      "status": "ready",
+      "status": "done",
       "authority": "executable",
       "completion": "verify",
       "allowed_files": [
@@ -937,13 +966,97 @@
         "python3 -m unittest scripts/test_wif_preflight.py"
       ],
       "limitations": [
-        "The Anthropic Console issuer, service account and federation rule must be created by an Anthropic organization administrator. No console integration is available in this execution environment.",
-        "The GitHub bantay-runtime environment and its required reviewers/deployment branch restriction must be configured and verified before the WIF job can be used.",
-        "This task only verifies WIF token exchange and least-privilege scope. It must not make a model inference call or enable the BANTAY production executor."
+        "The WIF job has not been dispatched. No live OIDC assertion or Anthropic access token has been obtained.",
+        "The Anthropic Console issuer, service account and federation rule are not configured.",
+        "The GitHub bantay-runtime environment and its required reviewers/deployment branch restriction are not configured or independently verified.",
+        "This task verifies only the code and mocked exchange path. It does not authorize a real agent or inference call."
       ],
       "manual_steps": [
         "After the Console federation resources and protected GitHub environment are configured, dispatch the WIF workflow from main using the authentication-only operation.",
         "Expected: WIF exchange succeeds, reports workspace:inference and a short expiry, and prints no JWT or access token."
+      ]
+    },
+    {
+      "id": "T-19",
+      "title": "Configure Anthropic GitHub Actions WIF and protected bantay-runtime environment",
+      "requirement": "Provision the Anthropic GitHub Actions OIDC issuer, dedicated non-admin Developer service account with membership in the one BANTAY workspace, federation rule scoped to workspace:inference and 600 seconds, exact environment subject/repository/ref/workflow claims, and the GitHub bantay-runtime environment with required reviewers, prevent_self_review, and deployment branch policy restricted to main. Verify configuration read-only, then dispatch only the authentication-only WIF job and capture a safe metadata-only PASS. Do not make an inference call.",
+      "requires": [
+        "T-18"
+      ],
+      "status": "blocked",
+      "authority": "blocked",
+      "completion": "verify",
+      "blocker_ref": "BLK-ANTHROPIC-WIF-CONFIG",
+      "allowed_files": [
+        "engineering/checkpoint.json",
+        "engineering/agent-runtime-requirements.md"
+      ],
+      "verify": [
+        "python3 -m unittest scripts/test_wif_preflight.py"
+      ],
+      "limitations": [
+        "Requires Anthropic Console admin actions and GitHub repository Administration write access that are not available through the connected tools in this environment.",
+        "No long-lived Anthropic API key may be created or stored for this task.",
+        "The WIF workflow must not be dispatched until both external configurations exist and are verified."
+      ],
+      "manual_steps": [
+        "Create the Anthropic GitHub Actions issuer, non-admin Developer service account, and exact WIF federation rule for the BANTAY repository, main ref, workflow and bantay-runtime environment.",
+        "Create bantay-runtime with required reviewer approval, prevent self-review, and main-only deployment policy.",
+        "Dispatch the authentication-only workflow with federation_check=true after verifying all non-secret IDs. Expected: WIF exchange PASS, exact workspace:inference scope, short expiry, no token disclosure, no model call."
+      ]
+    },
+    {
+      "id": "T-20",
+      "title": "Secure WIF credential handoff and Claude Code credential confinement",
+      "requirement": "After T-19 passes, integrate the WIF-issued short-lived token into the isolated Claude Code runtime without exposing it to the host checkout, logs, agent prompt, built-in Read, shell, other services or other tasks. Place WIF assertion/access token and Claude Code cached credentials in private runtime paths, deny those paths to shell and Read, configure sandbox.failIfUnavailable=true and allowUnsandboxedCommands=false, and verify no credential precedence override. No real agent task or model inference is permitted in this task.",
+      "requires": [
+        "T-19"
+      ],
+      "status": "blocked",
+      "authority": "blocked",
+      "completion": "verify",
+      "blocker_ref": "BLK-ANTHROPIC-WIF-CONFIG",
+      "allowed_files": [
+        "engineering/checkpoint.json",
+        "engineering/agent-runtime-requirements.md",
+        "scripts/agent_runtime_preflight.py"
+      ],
+      "verify": [
+        "python3 -m unittest scripts/test_agent_runtime_preflight.py scripts/test_wif_preflight.py"
+      ],
+      "limitations": [
+        "Blocked until live WIF identity and environment are verified.",
+        "Claude Code sandbox is defense in depth, not the outer security boundary.",
+        "No token may be written to repository files, environment dumps, logs, or test output."
+      ],
+      "manual_steps": [
+        "Review the credential-path denial probe and confirm no host or cross-task credentials are visible."
+      ]
+    },
+    {
+      "id": "T-21",
+      "title": "Real-agent runtime smoke test and full isolation acceptance",
+      "requirement": "Only after T-19 and T-20 pass, run one explicitly bounded WIF-authenticated Claude Code smoke test inside the verified non-root systemd agent service and provider-only broker path. Run the complete 12-point acceptance probe, verify filesystem/network/credential/resource/process boundaries, capture exact versions and safe audit metadata, and independently re-run a separate-context QA of the runtime itself. Do not run T-13 or other project tasks as part of the smoke test. Real-agent execution may be enabled only for this explicitly approved smoke test, then disabled again until the owner confirms the evidence.",
+      "requires": [
+        "T-20"
+      ],
+      "status": "blocked",
+      "authority": "blocked",
+      "completion": "verify",
+      "blocker_ref": "BLK-ANTHROPIC-WIF-CONFIG",
+      "allowed_files": [
+        "engineering/checkpoint.json",
+        "engineering/agent-runtime-requirements.md"
+      ],
+      "verify": [
+        "python3 -m unittest scripts/test_agent_runtime_preflight.py scripts/test_agent_runtime_network.py scripts/test_wif_preflight.py"
+      ],
+      "limitations": [
+        "Blocked until live WIF, protected environment and Claude Code credential handoff are verified.",
+        "A passing smoke test is not proof of T-13 correctness, external review, human QA, or permission to run the full engineering pipeline."
+      ],
+      "manual_steps": [
+        "Inspect the human QA package for the runtime boundary and explicitly authorize any later real project task."
       ]
     }
   ],

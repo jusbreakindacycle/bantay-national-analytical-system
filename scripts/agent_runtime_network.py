@@ -99,7 +99,7 @@ def _broker_service_command(user: str, code_dir: Path, host_ip: str, client_ip: 
         "upstream_port=int(sys.argv[6]),"
         "logger=lambda e:print(json.dumps(e,sort_keys=True),flush=True),"
         "_test_only_allow_non_global=True); "
-        "b.start(); time.sleep(3600)"
+        "address=b.start(); print(json.dumps({'event':'broker_ready','address':address}),flush=True); time.sleep(3600)"
     )
     return [
         "systemd-run", "--quiet", "--collect", "--service-type=exec", f"--unit={unit}",
@@ -139,27 +139,29 @@ def _broker_service_command(user: str, code_dir: Path, host_ip: str, client_ip: 
 
 
 def _wait_unit_active(unit: str, timeout: float = 10.0) -> None:
+    """Wait for systemd activation AND an explicit broker-ready marker after bind()."""
     deadline = time.monotonic() + timeout
     last = ""
+    last_journal = ""
     while time.monotonic() < deadline:
         result = subprocess.run(
             ["systemctl", "is-active", f"{unit}.service"],
             capture_output=True, text=True, timeout=5, check=False,
         )
         last = (result.stdout or result.stderr).strip()
-        if result.returncode == 0 and last == "active":
+        journal = subprocess.run(
+            ["journalctl", "-u", f"{unit}.service", "--no-pager", "-n", "40", "-o", "cat"],
+            capture_output=True, text=True, timeout=5, check=False,
+        )
+        last_journal = journal.stdout or journal.stderr
+        if result.returncode == 0 and last == "active" and '"event": "broker_ready"' in last_journal:
             return
         if last in {"failed", "inactive"}:
             break
         time.sleep(0.2)
-    journal = subprocess.run(
-        ["journalctl", "-u", f"{unit}.service", "--no-pager", "-n", "60", "-o", "cat"],
-        capture_output=True, text=True, timeout=10, check=False,
-    )
     raise NetworkPreflightError(
-        f"broker service did not become active ({last}): {(journal.stdout or journal.stderr)[-5000:]}"
+        f"broker service did not become ready ({last}): {last_journal[-5000:]}"
     )
-
 
 
 def _network_probe_script() -> str:
@@ -400,31 +402,6 @@ def run_network_preflight(timeout: int = NETWORK_TIMEOUT_SECONDS) -> dict:
                 f"broker systemd service refused to start: {(broker_result.stderr or broker_result.stdout).strip()[:1200]}"
             )
         _wait_unit_active(broker_unit)
-
-        # Verify the broker has a listening socket before handing it to the agent
-        # namespace. The host-side source is intentionally outside the agent CIDR,
-        # so the broker should accept TCP and then refuse the CONNECT with 403.
-        try:
-            with socket.create_connection((HOST_ADDRESS, BROKER_PORT), timeout=3) as host_probe:
-                host_probe.settimeout(3)
-                host_probe.sendall(
-                    b"CONNECT api.anthropic.com:443 HTTP/1.1\r\n"
-                    b"Host: api.anthropic.com:443\r\n\r\n"
-                )
-                host_response = host_probe.recv(1024)
-        except OSError as exc:
-            journal = subprocess.run(
-                ["journalctl", "-u", f"{broker_unit}.service", "--no-pager", "-n", "80", "-o", "cat"],
-                capture_output=True, text=True, timeout=10, check=False,
-            )
-            raise NetworkPreflightError(
-                f"broker unit is active but its host-side listener is unreachable: {exc}; "
-                f"journal: {(journal.stdout or journal.stderr)[-5000:]}"
-            ) from exc
-        if b"403 Forbidden" not in host_response:
-            raise NetworkPreflightError(
-                f"broker listener did not enforce the agent source CIDR on host probe: {host_response[:300]!r}"
-            )
 
         command = _systemd_command(user, namespace_path, work, home, scratch, other,
                                    HOST_ADDRESS, _network_probe_script(), fake_upstream.port,

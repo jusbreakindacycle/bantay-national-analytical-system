@@ -143,8 +143,8 @@ class ProviderEgressBroker:
         logger: Callable[[dict], None] | None = None,
         _test_only_allow_non_global: bool = False,
     ):
-        if not 1 <= int(bind_port) <= 65535:
-            raise ProxyConfigError("broker bind port must be between 1 and 65535")
+        if not 0 <= int(bind_port) <= 65535 or (int(bind_port) == 0 and not _test_only_allow_non_global):
+            raise ProxyConfigError("broker bind port must be between 1 and 65535 (0 is test-only)")
         if int(upstream_port) != ALLOWED_PORT and not _test_only_allow_non_global:
             raise ProxyConfigError("production upstream port is fixed at 443")
         if connect_timeout <= 0 or idle_timeout <= 0 or max_tunnel_bytes <= 0:

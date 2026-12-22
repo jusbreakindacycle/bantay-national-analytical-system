@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
-  "updated_utc": "2026-12-22T04:45:00Z",
+  "updated_utc": "2026-12-22T04:40:00Z",
   "canonical_main_sha": "924d81b4d2c637152e39b54c9022eb79b964f2708c6a7f4c953d975453d3f24d",
   "mode": "synthetic-only",
-  "milestone": "E2 - persistent engineering orchestration installed; runtime isolation design and verification in progress; real-agent execution remains disabled",
+  "milestone": "E2 - blocker integrity and first systemd filesystem/process boundary verified on GitHub-hosted VM; provider-only network isolation in progress; real-agent execution disabled",
   "active_task": null,
-  "next_eligible_task": "T-16 Fail-closed systemd isolation preflight and blocker referential integrity",
+  "next_eligible_task": "T-17 Provider-only egress broker and network boundary",
   "completed": [
     {
       "id": "T-01",
@@ -69,6 +69,11 @@
       "summary": "Human QA package generator (refuses without a PASS agentic QA record)",
       "evidence": "python3 -m pytest -q scripts/test_engineering_orchestrator.py -k human -> exit 0",
       "logs": "engineering/runtime/logs/T-06-2026-12-17T025637Z"
+    },
+    {
+      "id": "T-16",
+      "summary": "Fail-closed systemd isolation preflight and blocker referential integrity",
+      "evidence": "PR #16 head 11bacbfa604db088de5a5d46da70fbeb8cb95a414d62459dd906be6301a9b713; CI run 50973778102 success. GitHub-hosted ubuntu-24.04 fake-only systemd preflight PASS: non-root service, explicit writable paths only, host/other-task path denial, direct IP network denial, cgroup descendant cleanup. Combined CI engineering suites: 235 tests OK (7 skipped: 6 namespace-only cases not supported by this runner and 1 real-agent smoke intentionally refused). Documentation validation and validator self-tests passed."
     }
   ],
   "blocked": [
@@ -386,6 +391,12 @@
       "command": "Zero-test discovery with test file removed",
       "result": "3.13 exit 5; 3.12 exit 5; 3.11 exit 0 (pinned to 3.12)",
       "date": "2026-12-16"
+    },
+    {
+      "id": "TR-09",
+      "command": "PR #16 CI run 50973778102 on 11bacbfa604db088de5a5d46da70fbeb8cb95a414d62459dd906be6301a9b713",
+      "result": "success: systemd isolation preflight PASS; docs validation PASS; 235 engineering tests OK, 7 skipped with reasons",
+      "date": "2026-12-22"
     }
   ],
   "agentic_qa": [
@@ -835,7 +846,7 @@
       "requires": [
         "T-04"
       ],
-      "status": "ready",
+      "status": "done",
       "authority": "executable",
       "completion": "verify",
       "allowed_files": [
@@ -860,6 +871,40 @@
       "manual_steps": [
         "Inspect the GitHub Actions job named Agent runtime isolation preflight (fake only) on the exact PR head.",
         "Expected: the job reports PASS for the systemd filesystem/process preflight. It must not make a model call."
+      ]
+    },
+    {
+      "id": "T-17",
+      "title": "Provider-only egress broker and network boundary",
+      "requirement": "Implement and verify a fail-closed network path for the isolated agent workload: the agent has no direct egress and can reach only a local CONNECT broker; the broker tunnels TLS only to api.anthropic.com:443 and can connect only to pre-resolved provider IPs. Build deterministic fake-upstream tests for allow and deny behavior and a disposable network-namespace/firewall preflight. Do not enable real-agent execution or obtain WIF credentials.",
+      "requires": [
+        "T-16"
+      ],
+      "status": "ready",
+      "authority": "executable",
+      "completion": "verify",
+      "allowed_files": [
+        "engineering/checkpoint.json",
+        "engineering/agent-runtime-requirements.md",
+        "scripts/agent_egress_proxy.py",
+        "scripts/test_agent_egress_proxy.py",
+        "scripts/agent_runtime_network.py",
+        "scripts/test_agent_runtime_network.py",
+        "scripts/agent_runtime_preflight.py",
+        "scripts/test_agent_runtime_preflight.py",
+        ".github/workflows/docs-validation.yml"
+      ],
+      "verify": [
+        "python3 -m unittest scripts/test_agent_egress_proxy.py scripts/test_agent_runtime_network.py scripts/test_agent_runtime_preflight.py"
+      ],
+      "limitations": [
+        "Fake upstream only. No connection to api.anthropic.com is attempted by pull-request CI.",
+        "WIF issuer, service account, federation rule and protected GitHub environment are not configured.",
+        "Real-agent execution remains refused until the provider path and complete acceptance probe pass and WIF is configured."
+      ],
+      "manual_steps": [
+        "Inspect the GitHub Actions fake-only network preflight and its allow/deny logs.",
+        "Expected: only the synthetic provider endpoint is reachable through the broker. Direct and disallowed destinations fail."
       ]
     }
   ],

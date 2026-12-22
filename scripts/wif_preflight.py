@@ -63,10 +63,11 @@ def validate_context(env: dict[str, str]) -> dict:
         raise WifPreflightError("the main branch is not reported as protected by GitHub")
     if _required(env, "GITHUB_JOB") != "anthropic-wif-authentication-only":
         raise WifPreflightError("OIDC is restricted to the dedicated WIF authentication job")
-    if _required(env, "BANTAY_GITHUB_WORKFLOW_REF").split("@", 1)[0] != (
-        f"{EXPECTED_REPOSITORY}/.github/workflows/bantay-runtime-wif.yml"
+    workflow_ref = _required(env, "BANTAY_GITHUB_WORKFLOW_REF")
+    if workflow_ref != (
+        f"{EXPECTED_REPOSITORY}/.github/workflows/bantay-runtime-wif.yml@{EXPECTED_BRANCH}"
     ):
-        raise WifPreflightError("OIDC is restricted to the canonical WIF workflow")
+        raise WifPreflightError("OIDC is restricted to the canonical WIF workflow on protected main")
     return {
         "repository": EXPECTED_REPOSITORY,
         "ref": EXPECTED_BRANCH,
@@ -180,15 +181,19 @@ def verify_protected_environment(env: dict[str, str], opener: Callable = _safe_u
 
 
 def _oidc_url(raw_url: str) -> str:
-    parts = urllib.parse.urlsplit(raw_url)
-    if (
-        parts.scheme != "https"
-        or parts.hostname != "pipelines.actions.githubusercontent.com"
-        or parts.port not in (None, 443)
-        or parts.username is not None
-        or parts.password is not None
-        or parts.fragment
-    ):
+    try:
+        parts = urllib.parse.urlsplit(raw_url)
+        valid = (
+            parts.scheme == "https"
+            and parts.hostname == "pipelines.actions.githubusercontent.com"
+            and parts.port in (None, 443)
+            and parts.username is None
+            and parts.password is None
+            and not parts.fragment
+        )
+    except ValueError:
+        valid = False
+    if not valid:
         raise WifPreflightError("GitHub OIDC request URL is not the expected Actions issuer")
     query = urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
     query = [(key, value) for key, value in query if key != "audience"]

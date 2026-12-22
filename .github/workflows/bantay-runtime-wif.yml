@@ -50,6 +50,7 @@ jobs:
     env:
       GITHUB_TOKEN: ${{ github.token }}
       BANTAY_GITHUB_REF_PROTECTED: ${{ github.ref_protected }}
+      BANTAY_GITHUB_WORKFLOW_REF: ${{ github.workflow_ref }}
       ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
       ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
       ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}

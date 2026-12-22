@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
-  "updated_utc": "2026-12-22T04:25:00Z",
+  "updated_utc": "2026-12-22T04:45:00Z",
   "canonical_main_sha": "924d81b4d2c637152e39b54c9022eb79b964f2708c6a7f4c953d975453d3f24d",
   "mode": "synthetic-only",
   "milestone": "E2 - persistent engineering orchestration installed; runtime isolation design and verification in progress; real-agent execution remains disabled",
   "active_task": null,
-  "next_eligible_task": null,
+  "next_eligible_task": "T-16 Fail-closed systemd isolation preflight and blocker referential integrity",
   "completed": [
     {
       "id": "T-01",
@@ -827,6 +827,40 @@
         "scripts/test_traceability_check.py"
       ],
       "blocker_ref": "BLK-RUNTIME-ISOLATION"
+    },
+    {
+      "id": "T-16",
+      "title": "Fail-closed systemd isolation preflight and blocker referential integrity",
+      "requirement": "Establish an executable, fake-only preflight for a non-root systemd service on a fresh GitHub-hosted Linux VM. It must prove the initial filesystem, credential-path, direct-network-deny, cgroup resource, and descendant-lifecycle controls before a provider egress broker or real-agent invocation is considered. Also enforce unique blocker IDs and valid blocker/task/decision references in the engineering checkpoint.",
+      "requires": [
+        "T-04"
+      ],
+      "status": "ready",
+      "authority": "executable",
+      "completion": "verify",
+      "allowed_files": [
+        "engineering/checkpoint.json",
+        "engineering/agent-runtime-requirements.md",
+        "scripts/engineering_orchestrator.py",
+        "scripts/test_engineering_orchestrator.py",
+        "scripts/engineering_status.py",
+        "scripts/test_engineering_status.py",
+        "scripts/agent_runtime_preflight.py",
+        "scripts/test_agent_runtime_preflight.py",
+        ".github/workflows/docs-validation.yml"
+      ],
+      "verify": [
+        "python3 -m unittest scripts/test_engineering_status.py scripts/test_engineering_orchestrator.py scripts/test_agent_runtime_preflight.py"
+      ],
+      "limitations": [
+        "The systemd preflight is fake-only and has not yet passed on a GitHub-hosted runner.",
+        "It proves only the no-network filesystem/process boundary; it does not implement or verify the provider egress broker or Anthropic Workload Identity Federation.",
+        "Real-agent execution remains refused and T-13 remains blocked."
+      ],
+      "manual_steps": [
+        "Inspect the GitHub Actions job named Agent runtime isolation preflight (fake only) on the exact PR head.",
+        "Expected: the job reports PASS for the systemd filesystem/process preflight. It must not make a model call."
+      ]
     }
   ],
   "defects": [

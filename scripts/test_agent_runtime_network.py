@@ -11,7 +11,7 @@ class NetworkPolicyTests(unittest.TestCase):
     def test_agent_probe_uses_a_synthetic_tls_clienthello(self):
         source = network._network_probe_script()
         self.assertIn("ssl.MemoryBIO", source)
-        self.assertIn('server_name="api.anthropic.com"', source)
+        self.assertIn('client_hello("api.anthropic.com")', source)
         self.assertIn("BANTAY_FAKE_PROVIDER_ONLY", source)
         self.assertIn("evil.example", source)
         self.assertIn("1.1.1.1", source)

@@ -58,21 +58,38 @@ Systemd file namespace restrictions must be combined with capability restriction
 
 ## 4. Network design: provider-only egress
 
-The final agent network path must be:
+The production path is:
 
-`agent process -> loopback-only egress broker -> api.anthropic.com:443`
+`agent network namespace -> host-side broker veth -> broker systemd cgroup -> pinned api.anthropic.com:443 addresses`
 
-The intended egress broker:
-- Accepts HTTPS `CONNECT` only for the exact host `api.anthropic.com` and port `443`.
-- Rejects all other hosts, ports, IP-literal targets, and proxy request forms.
-- Resolves the provider hostname in the host controller before starting the broker; the broker connects only to that resolved provider address set.
-- Uses a raw TLS tunnel. It must not intercept TLS, disable certificate validation, or install a new trust root.
-- Runs in its own constrained systemd service, with egress limited to the provider IP set.
-- Logs connection metadata (destination, decision, bytes, timestamp) but never token values, authorization headers, prompt content, or response content.
+The implementation is split into three independently constrained components:
 
-The agent service is denied all direct IP egress. It may connect only to the private local broker. If the host cannot enforce the broker and deny direct egress, the runtime fails closed.
+**Agent service**
+- Runs in a dedicated network namespace with one point-to-point veth to the host.
+- Has no default IPv4 or IPv6 route.
+- Its systemd cgroup allows only the host-side broker address.
+- The host nftables input policy admits only TCP port 3128 from the agent veth to the broker address. All other input from that veth and all forwarding from it are dropped.
 
-**The current PR does not yet implement the broker.** The fake-only preflight currently tests the no-network case. A provider-only connectivity probe is a separate mandatory gate.
+**Broker service**
+- Runs as a separate non-root Unix account in a separate systemd transient service and cgroup.
+- Has no host home, Docker socket, repository checkout, SSH agent, GitHub credential, or model token.
+- Receives a root-owned read-only copy of the broker module from the host controller.
+- Its cgroup IP allow-list contains only the provider IP set and the agent veth address required to return tunnel bytes. The pull-request preflight substitutes a loopback fake upstream address. The real mode must use only the pre-resolved provider IPs.
+- Accepts HTTPS `CONNECT` only for the exact authority `api.anthropic.com:443`.
+- Requires the TLS ClientHello to contain exactly one DNS SNI entry equal to `api.anthropic.com` before it opens an upstream socket.
+- Rejects all other hosts, ports, IP-literal targets, duplicate headers, request bodies, malformed handshakes, and unsupported proxy forms.
+- Connects to numeric, host-controller-resolved IPs only. It does not perform DNS resolution.
+- Uses an opaque TCP tunnel. It does not terminate TLS, install a root CA, disable certificate validation, or inspect application data.
+- Logs only source IP, fixed destination, allow/deny reason, byte counts and timestamp. It must never log CONNECT headers, proxy authorization, tokens, prompts or model responses.
+
+**Host controller**
+- Resolves the provider hostname outside the agent and broker namespaces and passes the numeric result set into the broker.
+- Creates and removes the ephemeral namespace, veth, firewall table, service accounts and systemd units.
+- Does not lend its own unrestricted proxy or credentials to the agent or broker.
+
+The fake-only network preflight uses a local loopback fake upstream, a synthetic TLS ClientHello, and a non-root broker service. It verifies that the approved CONNECT/SNI traverses the broker, a disallowed hostname is denied, direct public IP access fails, a second host-side port is unreachable, and the broker unit is separately constrained. It never contacts Anthropic.
+
+If the host cannot enforce any of these policies, the runtime fails closed. The live provider address set, provider-only egress, and real WIF-authenticated connection remain separate gates that have not yet been verified.
 
 ## 5. Model authentication: Anthropic Workload Identity Federation
 
@@ -126,9 +143,10 @@ Then, and only then, a separately approved WIF smoke test may make one bounded m
 
 ## 8. Current implementation state
 
-- Implemented in this branch: unique checkpoint blocker IDs and task references; orchestrator validation of blocker/task/decision references; status summary terminology; fake-only systemd filesystem/process preflight and unit tests; CI job that will run that preflight on an `ubuntu-24.04` VM.
-- Not yet verified: the new systemd preflight on GitHub-hosted Linux. CI for this branch must pass the new job before claiming the filesystem/process boundary works.
-- Not implemented: provider-only egress broker, full WIF workflow, WIF Console resources, credential mount into the isolated service, real-agent invocation through the systemd service, and the full 12-point acceptance probe.
+- Implemented and verified on the GitHub-hosted Ubuntu 24.04 VM at PR #16 head `11bacbfa`: blocker ID integrity; systemd non-root filesystem/process preflight; denied host/other-task paths; no direct IP access; and cgroup descendant cleanup. CI run `50973778102` passed both jobs and ran 235 engineering tests (7 documented skips).
+- Implemented in this branch but awaiting verification at the current PR head: pinned-IP CONNECT broker, exact CONNECT authority and TLS SNI enforcement, separate non-root broker systemd unit/cgroup, agent network namespace with no default route, veth and nftables broker-only host ingress, broker cgroup IP allow-list, fake-only TLS tunnel test, and network namespace preflight.
+- Not implemented or verified: live provider hostname resolution and public provider IP pinning; real provider egress; Anthropic WIF Console issuer, service account and federation rule; protected GitHub environment; scoped federation token handoff; Claude Code invocation inside the isolated systemd service; and the complete end-to-end acceptance probe.
+- PR CI is prohibited from making a real provider connection. Network preflight must use only the local fake upstream.
 - Production agent execution remains refused. No real model call has been made.
 
 ## 9. Anthropic Console and GitHub configuration required

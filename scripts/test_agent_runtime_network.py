@@ -83,7 +83,7 @@ class NetworkPolicyTests(unittest.TestCase):
         )
         broker_code = command[command.index("-c") + 1]
         self.assertIn('[sys.argv[5]]', broker_code)
-        self.assertIn('"127.0.0.1"', command)
+        self.assertIn("127.0.0.1", command)
         self.assertIn("_test_only_allow_non_global=True", broker_code)
         self.assertIn("real_provider_contacted", source)
         self.assertIn('"real_provider_contacted": False', source)

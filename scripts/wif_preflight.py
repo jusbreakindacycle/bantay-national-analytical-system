@@ -63,7 +63,7 @@ def validate_context(env: dict[str, str]) -> dict:
         raise WifPreflightError("the main branch is not reported as protected by GitHub")
     if _required(env, "GITHUB_JOB") != "anthropic-wif-authentication-only":
         raise WifPreflightError("OIDC is restricted to the dedicated WIF authentication job")
-    if _required(env, "GITHUB_WORKFLOW_REF").split("@", 1)[0] != (
+    if _required(env, "BANTAY_GITHUB_WORKFLOW_REF").split("@", 1)[0] != (
         f"{EXPECTED_REPOSITORY}/.github/workflows/bantay-runtime-wif.yml"
     ):
         raise WifPreflightError("OIDC is restricted to the canonical WIF workflow")

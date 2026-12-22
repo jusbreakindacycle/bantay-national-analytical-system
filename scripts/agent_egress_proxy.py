@@ -427,6 +427,7 @@ class ProviderEgressBroker:
 
         upstream: socket.socket | None = None
         request: ConnectRequest | None = None
+        tunnel_established = False
         try:
             request = parse_connect_request(self._read_header(client))
             # Complete CONNECT, then validate the inner TLS SNI before any
@@ -435,13 +436,14 @@ class ProviderEgressBroker:
                 b"HTTP/1.1 200 Connection Established\r\n"
                 b"Proxy-Agent: BANTAY-Provider-Only-Broker\r\n\r\n"
             )
+            tunnel_established = True
             client_hello = read_tls_client_hello(client, request.trailing_bytes)
             upstream = self._connect_pinned_upstream()
             sent, received = self._tunnel(client, upstream, client_hello)
             self._log("allow", source_ip, "pinned_provider_connect_and_sni", sent, received)
-
         except ProxyProtocolError as exc:
-            self._send_response(client, exc.status, exc.reason)
+            if not tunnel_established:
+                self._send_response(client, exc.status, exc.reason)
             self._log("deny", source_ip, exc.reason, 0, 0)
         except OSError:
             if upstream is None:

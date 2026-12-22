@@ -61,6 +61,12 @@ class NetworkPolicyTests(unittest.TestCase):
         self.assertIn("--property=IPAddressAllow=127.0.0.1/32 169.254.240.2/32", command)
         self.assertIn("--property=IPAddressDeny=any", command)
 
+    def test_agent_waits_for_broker_listener_readiness_not_only_unit_activation(self):
+        source = Path(network.__file__).read_text(encoding="utf-8")
+        self.assertIn("'event':'broker_ready'", source)
+        self.assertIn('"event": "broker_ready"', source)
+        self.assertIn("_wait_unit_active(broker_unit)", source)
+
     def test_agent_and_broker_use_distinct_systemd_services(self):
         source = Path(network.__file__).read_text(encoding="utf-8")
         self.assertIn('broker_unit = unit + "-broker"', source)

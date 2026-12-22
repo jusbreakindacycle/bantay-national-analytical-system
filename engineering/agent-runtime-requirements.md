@@ -95,19 +95,35 @@ If the host cannot enforce any of these policies, the runtime fails closed. The 
 
 Use GitHub Actions OIDC with Anthropic WIF. Do not store a long-lived Anthropic API key in GitHub Secrets or copy the root user's Claude login file.
 
-The job must:
-- Run only from a manual `workflow_dispatch` workflow on the protected default branch.
-- Use a GitHub environment named `bantay-runtime` with required human reviewers and branch restrictions.
-- Request `id-token: write` only in the one real-agent job. Other jobs have `contents: read` and no OIDC permission.
-- Request a GitHub OIDC token with audience `https://api.anthropic.com`, write it to a mode-0600 temporary file, and pass only its path to the isolated service.
-- Set `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID`, and `ANTHROPIC_IDENTITY_TOKEN_FILE` for the Claude Code process.
-- Ensure `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` are unset, because they take precedence over federation.
-- Use a dedicated Anthropic service account with only the necessary workspace scope, a short token lifetime (target 600 seconds), and auditable usage attribution.
-- Keep the token file and cached short-lived access token inside the ephemeral runtime and remove them at job completion.
+**Implemented in this branch:** `.github/workflows/bantay-runtime-wif.yml` and `scripts/wif_preflight.py` provide a manual, authentication-only WIF preflight. It does not start Claude, does not call a model inference endpoint, and does not pass the access token into the agent runtime.
 
-The Anthropic Console administrator must create the GitHub Actions federation issuer, service account, and federation rule. Restrict the rule to the exact repository, `repository_owner`, `refs/heads/main`, the exact runtime workflow, and the protected `bantay-runtime` environment subject. Do not use a broad repository wildcard or permit pull-request events.
+The authentication-only job:
+- Runs only from a manual `workflow_dispatch` on `refs/heads/main`, with an explicit boolean input defaulting to `false`.
+- References a GitHub environment named `bantay-runtime`. The script queries the GitHub environment API and fails closed unless it sees a required-reviewers rule, non-empty reviewers, `prevent_self_review=true`, and a deployment branch policy allowing protected branches or exactly `main`.
+- Requests `id-token: write` only in the `anthropic-wif-authentication-only` job. The fake-test job and all pull-request workflows have no OIDC permission.
+- Requires the canonical repository, protected main ref, workflow-dispatch event, exact WIF workflow file ref on main, and the dedicated job ID before requesting an OIDC JWT.
+- Requests a GitHub OIDC token with audience `https://api.anthropic.com`.
+- Exchanges the assertion using the RFC 7523 `jwt-bearer` grant at `https://api.anthropic.com/v1/oauth/token`.
+- Supplies the exact federation rule, organization, service-account, and single workspace identifiers from non-secret GitHub environment variables.
+- Requires an Anthropic short-lived token response, `Bearer` token type, an expiry between 60 and 600 seconds, and exactly `workspace:inference` scope.
+- Does not persist or print the GitHub assertion or Anthropic access token, does not follow HTTP redirects, and does not make any model inference request. Only safe metadata is emitted.
+- Rejects `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_PROFILE`, and `ANTHROPIC_IDENTITY_TOKEN` if present, so another credential source cannot silently take precedence.
 
-The runtime workflow must not request OIDC credentials in pull-request CI. Pull-request CI runs only synthetic probes and tests.
+The WIF exchange is deliberately separate from Claude Code execution. A successful exchange proves that the configured identity can obtain an inference-scoped short-lived token. It does **not** prove that the token can be handed safely to Claude Code or that Claude Code is running inside the outer systemd boundary. Credential handoff and Claude Code's own credential-cache handling are a later task.
+
+### Required Anthropic federation rule
+
+An Anthropic Console administrator must create:
+- A GitHub Actions issuer with issuer URL `https://token.actions.githubusercontent.com` and JWKS discovery.
+- A dedicated service account with workspace membership and a non-admin role.
+- One federation rule targeting that service account and the explicit workspace ID.
+- OAuth scope exactly `workspace:inference` and token lifetime 600 seconds.
+- An audience matcher exactly `https://api.anthropic.com`.
+- An exact repository/owner/ref/subject match. Because the job uses the GitHub environment, the subject is `repo:jusbreakindacycle/bantay-national-analytical-system:environment:bantay-runtime`. Also match `repository_owner=jusbreakindacycle`, `ref=refs/heads/main`, and the exact workflow claim `BANTAY Runtime WIF Authentication Preflight`. Do not use a broad repository wildcard or permit pull-request events.
+
+GitHub's environment protection is a second, independent gate. Required reviewers and prevent-self-review must be configured before the WIF job can get past environment approval. The custom deployment-branch policy must include only `main`, or the built-in protected-branches policy must be paired with the WIF rule's exact `refs/heads/main` claim.
+
+The runtime workflow is intentionally not invoked in pull-request CI. The WIF job has an explicit `federation_check=false` default and is conditional on both that input being true and the run ref being `refs/heads/main`. The workflow file itself still contains the future authentication path, but no environment identifiers are currently provisioned.
 
 ## 6. Claude Code sandbox: defense in depth only
 
@@ -143,11 +159,13 @@ Then, and only then, a separately approved WIF smoke test may make one bounded m
 
 ## 8. Current implementation state
 
-- Implemented and verified on the GitHub-hosted Ubuntu 24.04 VM at PR #16 head `11bacbfa`: blocker ID integrity; systemd non-root filesystem/process preflight; denied host/other-task paths; no direct IP access; and cgroup descendant cleanup. CI run `50973778102` passed both jobs and ran 235 engineering tests (7 documented skips).
-- Implemented in this branch but awaiting verification at the current PR head: pinned-IP CONNECT broker, exact CONNECT authority and TLS SNI enforcement, separate non-root broker systemd unit/cgroup, agent network namespace with no default route, veth and nftables broker-only host ingress, broker cgroup IP allow-list, fake-only TLS tunnel test, and network namespace preflight.
-- Not implemented or verified: live provider hostname resolution and public provider IP pinning; real provider egress; Anthropic WIF Console issuer, service account and federation rule; protected GitHub environment; scoped federation token handoff; Claude Code invocation inside the isolated systemd service; and the complete end-to-end acceptance probe.
-- PR CI is prohibited from making a real provider connection. Network preflight must use only the local fake upstream.
+- **Verified on a GitHub-hosted Ubuntu 24.04 VM:** unique checkpoint blocker identities and referential integrity; non-root systemd filesystem/process boundary; denied host and other-task paths; no direct agent IP egress; cgroup descendant cleanup; private network namespace with no default route; nftables host ingress limited to the broker port; separate non-root broker service with a narrow cgroup IP allow-list; CONNECT authority and TLS SNI enforcement; fake provider tunnel; disallowed-host refusal; and denial of direct public IP and non-broker host ports.
+- **CI evidence:** PR #16 head `2db7d9d754691b01606739db519aa973c400440c59f4ef6e29fc39c17c0ebf21`, run `50975832294`: both VM preflights and documentation validation passed; combined engineering suite ran 253 tests with 7 documented skips. Six namespace-specific process-containment cases are skipped on this GitHub runner, plus the real-agent smoke test which remains intentionally refused.
+- **Implemented in this branch, awaiting current-head CI:** manual WIF authentication-only workflow, fail-closed WIF preflight script, protected-environment inspection, exact main/workflow/job checks, OIDC audience binding, no-redirect HTTP client, strict inference-scope/expiry validation, and mocked tests. No WIF workflow has been dispatched.
+- **Not configured or not verified:** Anthropic Console GitHub issuer, service account and federation rule; GitHub `bantay-runtime` environment and its required reviewers/branch rules; a real WIF exchange; live provider DNS resolution and IP pinning; real provider connectivity; WIF credential handoff to Claude Code; Claude Code credential-cache confinement; Claude Code execution inside the isolated systemd service; and the complete real-agent acceptance probe.
+- PR CI never requests `id-token: write` and never connects to the live provider. All network tests use a local fake upstream.
 - Production agent execution remains refused. No real model call has been made.
+
 
 ## 9. Anthropic Console and GitHub configuration required
 

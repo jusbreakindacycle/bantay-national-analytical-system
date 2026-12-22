@@ -46,7 +46,24 @@ jobs:
       - name: Engineering runner, status and agent-layer tests
         # Controlled fake agents only. The real-agent smoke test is skipped unless
         # BANTAY_REAL_AGENT_SMOKE=1, which CI never sets (it uses the owner's account quota).
-        run: python3 -m unittest scripts/test_engineering_status.py scripts/test_engineering_orchestrator.py scripts/test_agent_layer.py scripts/test_agent_runtime_preflight.py -v
+        run: python3 -m unittest scripts/test_engineering_status.py scripts/test_engineering_orchestrator.py scripts/test_agent_layer.py scripts/test_agent_runtime_preflight.py scripts/test_agent_egress_proxy.py scripts/test_agent_runtime_network.py -v
+
+  agent-provider-network-preflight:
+    name: Agent provider network isolation preflight (fake only)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out PR head branch (SHA-256 repository, unauthenticated read)
+        run: |
+          set -euo pipefail
+          branch="${GITHUB_HEAD_REF:-${GITHUB_REF_NAME}}"
+          git init --object-format=sha256
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin "refs/heads/${branch}:refs/remotes/origin/${branch}"
+          git checkout --detach "refs/remotes/origin/${branch}"
+
+      - name: Verify broker-only agent network namespace and firewall
+        run: sudo -n python3 scripts/agent_runtime_network.py
 
   agent-runtime-preflight:
     name: Agent runtime isolation preflight (fake only)

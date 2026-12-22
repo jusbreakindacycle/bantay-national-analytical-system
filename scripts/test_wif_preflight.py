@@ -100,6 +100,27 @@ class WifConfigTests(unittest.TestCase):
                 with self.assertRaises(wif.WifPreflightError):
                     wif.validate_context(invalid)
 
+    def test_workflow_file_must_itself_be_referenced_from_main(self):
+        env = base_env()
+        env["BANTAY_GITHUB_WORKFLOW_REF"] = (
+            "jusbreakindacycle/bantay-national-analytical-system/"
+            ".github/workflows/bantay-runtime-wif.yml@refs/heads/feature"
+        )
+        with self.assertRaises(wif.WifPreflightError):
+            wif.validate_context(env)
+
+    def test_oidc_request_url_rejects_nonstandard_ports_userinfo_and_fragments(self):
+        for url in (
+            "https://pipelines.actions.githubusercontent.com:444/oidc",
+            "https://user@pipelines.actions.githubusercontent.com/oidc",
+            "https://pipelines.actions.githubusercontent.com/oidc#fragment",
+            "https://pipelines.actions.githubusercontent.com:bad/oidc",
+            "http://pipelines.actions.githubusercontent.com/oidc",
+            "https://attacker.example/oidc",
+        ):
+            with self.subTest(url=url), self.assertRaises(wif.WifPreflightError):
+                wif._oidc_url(url)
+
     def test_credential_sources_that_override_wif_are_rejected_even_when_blank(self):
         for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE",
                      "ANTHROPIC_IDENTITY_TOKEN"):

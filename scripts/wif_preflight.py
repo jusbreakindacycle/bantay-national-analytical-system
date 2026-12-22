@@ -264,8 +264,8 @@ def exchange_wif_token(env: dict[str, str], opener: Callable = _safe_urlopen) ->
         raise WifPreflightError("Anthropic WIF response did not contain a valid short-lived access token")
     if token_type != "Bearer":
         raise WifPreflightError("Anthropic WIF returned an unexpected token type")
-    if isinstance(expires_in, bool) or not isinstance(expires_in, int) or not 60 <= expires_in <= 600:
-        raise WifPreflightError("Anthropic WIF token expiry must be between 60 and 600 seconds")
+    if isinstance(expires_in, bool) or not isinstance(expires_in, int) or expires_in != 600:
+        raise WifPreflightError("Anthropic WIF token expiry must match the configured 600-second federation rule")
     if scope != EXPECTED_SCOPE:
         raise WifPreflightError("Anthropic WIF token scope must be exactly workspace:inference")
 

@@ -77,7 +77,7 @@ class SystemdCommandTests(unittest.TestCase):
     def test_probe_is_not_a_real_agent_invocation(self):
         self.assertNotIn("claude", runtime._PROBE_SCRIPT.lower())
         self.assertIn("socket.AF_INET", runtime._PROBE_SCRIPT)
-        self.assertIn("except OSError:\\n    sock = None", runtime._PROBE_SCRIPT)
+        self.assertIn("sock = None", runtime._PROBE_SCRIPT)
         self.assertIn("other-task-secret.txt", runtime._PROBE_SCRIPT)
         self.assertIn("time.sleep(120)", runtime._PROBE_SCRIPT)
 

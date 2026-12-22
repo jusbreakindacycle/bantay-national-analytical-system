@@ -116,7 +116,7 @@ class BrokerTests(unittest.TestCase):
         )
         self.assertIn(b"200 Connection Established", response)
         self.assertIn(b"fake-provider-response", response)
-        self.assertEqual(bytes(self.upstream.received[:1]), b"\\x16")
+        self.assertTrue(self.upstream.received and self.upstream.received[0] == 22)
         self.assertEqual(self.events[-1]["decision"], "allow")
         self.assertEqual(self.events[-1]["destination"], "api.anthropic.com:443")
 

@@ -104,7 +104,7 @@ The authentication-only job:
 - Requires the canonical repository, protected main ref, workflow-dispatch event, exact WIF workflow file ref on main, and the dedicated job ID before requesting an OIDC JWT.
 - Requests a GitHub OIDC token with audience `https://api.anthropic.com`.
 - Exchanges the assertion using the RFC 7523 `jwt-bearer` grant at `https://api.anthropic.com/v1/oauth/token`.
-- Supplies the exact federation rule, organization, service-account, and single workspace identifiers from non-secret GitHub environment variables.
+- Supplies the exact federation rule, organization, service-account, and single workspace identifiers from non-secret GitHub environment variables. Anthropic's exchange contract treats the service-account ID as optional and workspace ID as conditional for a single-workspace rule, but this preflight sends both explicitly and requires them to match the rule target.
 - Requires an Anthropic short-lived token response, `Bearer` token type, an expiry between 60 and 600 seconds, and exactly `workspace:inference` scope.
 - Does not persist or print the GitHub assertion or Anthropic access token, does not follow HTTP redirects, and does not make any model inference request. Only safe metadata is emitted.
 - Rejects `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_PROFILE`, and `ANTHROPIC_IDENTITY_TOKEN` if present, so another credential source cannot silently take precedence.
@@ -115,9 +115,9 @@ The WIF exchange is deliberately separate from Claude Code execution. A successf
 
 An Anthropic Console administrator must create:
 - A GitHub Actions issuer with issuer URL `https://token.actions.githubusercontent.com` and JWKS discovery.
-- A dedicated service account with workspace membership and a non-admin role.
+- A dedicated service account with `organization_role=developer` (not admin), and membership in the single target BANTAY workspace. The federation rule scope is exactly `workspace:inference`; effective permissions are the intersection of that rule scope and the service account's organization role.
 - One federation rule targeting that service account and the explicit workspace ID.
-- OAuth scope exactly `workspace:inference` and token lifetime 600 seconds.
+- OAuth scope exactly `workspace:inference` and token lifetime exactly 600 seconds. The preflight rejects a response with any other expiry.
 - An audience matcher exactly `https://api.anthropic.com`.
 - An exact repository/owner/ref/subject match. Because the job uses the GitHub environment, the subject is `repo:jusbreakindacycle/bantay-national-analytical-system:environment:bantay-runtime`. Also match `repository_owner=jusbreakindacycle`, `ref=refs/heads/main`, and the exact workflow claim `BANTAY Runtime WIF Authentication Preflight`. Do not use a broad repository wildcard or permit pull-request events.
 

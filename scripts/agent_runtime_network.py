@@ -91,6 +91,7 @@ class _FakeUpstream:
 def _network_probe_script() -> str:
     return r'''
 import socket
+import ssl
 import sys
 
 host, proxy_port, blocked_port = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
@@ -101,9 +102,8 @@ if __import__("os").getuid() == 0:
 s = socket.create_connection((host, proxy_port), timeout=3)
 s.settimeout(3)
 s.sendall(
-    b"CONNECT api.anthropic.com:443 HTTP/1.1\r\n"
-    b"Host: api.anthropic.com:443\r\n\r\n"
-    b"PING"
+    b"CONNECT api.anthropic.com:443 HTTP/1.1\\r\\n"
+    b"Host: api.anthropic.com:443\\r\\n\\r\\n"
 )
 data = bytearray()
 while b"\r\n\r\n" not in data:
@@ -114,6 +114,7 @@ while b"\r\n\r\n" not in data:
 header, remainder = bytes(data).split(b"\r\n\r\n", 1)
 if b"200 Connection Established" not in header:
     raise SystemExit("the approved broker CONNECT was not accepted")
+s.sendall(client_hello("api.anthropic.com"))
 while b"BANTAY_FAKE_PROVIDER_ONLY" not in remainder:
     block = s.recv(4096)
     if not block:
@@ -326,8 +327,8 @@ def run_network_preflight(timeout: int = NETWORK_TIMEOUT_SECONDS) -> dict:
             raise NetworkPreflightError("broker did not record the approved fake-provider CONNECT")
         if not any(e.get("decision") == "deny" and e.get("reason") == "destination is not allow-listed" for e in broker_events):
             raise NetworkPreflightError("broker did not record the disallowed-host refusal")
-        if bytes(fake_upstream.received[:4]) != b"PING":
-            raise NetworkPreflightError("fake provider did not receive the probe tunnel bytes")
+        if bytes(fake_upstream.received[:1]) != b"\\x16":
+            raise NetworkPreflightError("fake provider did not receive the TLS ClientHello tunnel bytes")
         if blocked_listener is not None:
             blocked_listener.settimeout(0.2)
             try:

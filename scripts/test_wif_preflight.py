@@ -42,7 +42,7 @@ def base_env():
         "GITHUB_EVENT_NAME": "workflow_dispatch",
         "BANTAY_GITHUB_REF_PROTECTED": "true",
         "GITHUB_JOB": "anthropic-wif-authentication-only",
-        "GITHUB_WORKFLOW_REF": (
+        "BANTAY_GITHUB_WORKFLOW_REF": (
             "jusbreakindacycle/bantay-national-analytical-system/"
             ".github/workflows/bantay-runtime-wif.yml@refs/heads/main"
         ),

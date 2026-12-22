@@ -228,6 +228,9 @@ def run_preflight(timeout: int = DEFAULT_TIMEOUT_SECONDS) -> dict:
             raise PreflightError(f"could not create the dedicated non-root account: {add.stderr.strip()[:200]}")
         created_user = True
         account = pwd.getpwnam(user)
+        # The service must be able to traverse the private per-run parent directory.
+        # It contains only this invocation's workspace, scratch, and denial probes.
+        os.chown(base, account.pw_uid, account.pw_gid)
         for directory in (work, home, scratch, outside, other):
             os.chown(directory, account.pw_uid, account.pw_gid)
         (other / "other-task-secret.txt").write_text("synthetic-other-task-content", encoding="ascii")

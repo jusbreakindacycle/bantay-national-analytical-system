@@ -92,12 +92,12 @@ class BrokerTests(unittest.TestCase):
         client.sendall(raw)
         response = bytearray()
         try:
-            while b"\\r\\n\\r\\n" not in response:
+            while b"\r\n\r\n" not in response:
                 block = client.recv(4096)
                 if not block:
                     break
                 response.extend(block)
-            if b"200 Connection Established\\r\\n" in response:
+            if b"200 Connection Established\r\n" in response:
                 client.sendall(client_hello(sni))
                 while b"fake-provider-response" not in response:
                     block = client.recv(4096)
@@ -113,7 +113,6 @@ class BrokerTests(unittest.TestCase):
             b"CONNECT api.anthropic.com:443 HTTP/1.1\r\n"
             b"Host: api.anthropic.com:443\r\n"
             b"\r\n"
-            b"PING"
         )
         self.assertIn(b"200 Connection Established", response)
         self.assertIn(b"fake-provider-response", response)
@@ -124,7 +123,8 @@ class BrokerTests(unittest.TestCase):
     def test_tls_sni_must_match_even_when_connect_authority_is_allowed(self):
         before = self.upstream.connections
         response = self.request(
-            b"CONNECT api.anthropic.com:443 HTTP/1.1\\r\\nHost: api.anthropic.com:443\\r\\n\\r\\n",
+            b"CONNECT api.anthropic.com:443 HTTP/1.1\r\n"
+            b"Host: api.anthropic.com:443\r\n\r\n",
             sni="evil.example",
         )
         self.assertIn(b"200 Connection Established", response)

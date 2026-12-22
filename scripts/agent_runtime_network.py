@@ -25,7 +25,6 @@ import threading
 import time
 from pathlib import Path
 
-from agent_egress_proxy import ProviderEgressBroker
 
 BROKER_PORT = 3128
 BLOCKED_HOST_PORT = 3131
@@ -86,6 +85,81 @@ class _FakeUpstream:
         self.closed.set()
         self.server.close()
         self.thread.join(timeout=2)
+
+
+
+def _broker_service_command(user: str, code_dir: Path, host_ip: str, client_ip: str,
+                            upstream_port: int, unit: str) -> list[str]:
+    """Start the broker as a separate non-root service with a narrow egress allow-list."""
+    code = (
+        "import sys,time,json; "
+        "sys.path.insert(0, sys.argv[1]); "
+        "from agent_egress_proxy import ProviderEgressBroker; "
+        "b=ProviderEgressBroker(sys.argv[2],int(sys.argv[3]),sys.argv[4],[sys.argv[5]],"
+        "upstream_port=int(sys.argv[6]),"
+        "logger=lambda e:print(json.dumps(e,sort_keys=True),flush=True),"
+        "_test_only_allow_non_global=True); "
+        "b.start(); time.sleep(3600)"
+    )
+    return [
+        "systemd-run", "--quiet", "--collect", "--service-type=exec", f"--unit={unit}",
+        f"--property=User={user}",
+        f"--property=Group={user}",
+        "--property=WorkingDirectory=/",
+        f"--property=ReadOnlyPaths={code_dir}",
+        "--property=ProtectSystem=strict",
+        "--property=ProtectHome=yes",
+        "--property=PrivateTmp=yes",
+        "--property=PrivateDevices=yes",
+        "--property=NoNewPrivileges=yes",
+        "--property=CapabilityBoundingSet=",
+        "--property=AmbientCapabilities=",
+        "--property=ProtectKernelTunables=yes",
+        "--property=ProtectKernelModules=yes",
+        "--property=ProtectControlGroups=yes",
+        "--property=ProtectProc=invisible",
+        "--property=ProcSubset=pid",
+        "--property=SystemCallFilter=~@mount",
+        f"--property=IPAddressAllow=127.0.0.1/32 {client_ip}/32",
+        "--property=IPAddressDeny=any",
+        "--property=RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6",
+        "--property=CPUQuota=50%",
+        "--property=MemoryMax=256M",
+        "--property=TasksMax=16",
+        "--property=RuntimeMaxSec=60s",
+        "--property=KillMode=control-group",
+        "--property=SendSIGKILL=yes",
+        "--property=UMask=0077",
+        "--setenv=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+        "--setenv=PYTHONDONTWRITEBYTECODE=1",
+        "--",
+        sys.executable, "-c", code,
+        str(code_dir), host_ip, str(BROKER_PORT), f"{client_ip}/32", "127.0.0.1", str(upstream_port),
+    ]
+
+
+def _wait_unit_active(unit: str, timeout: float = 10.0) -> None:
+    deadline = time.monotonic() + timeout
+    last = ""
+    while time.monotonic() < deadline:
+        result = subprocess.run(
+            ["systemctl", "is-active", f"{unit}.service"],
+            capture_output=True, text=True, timeout=5, check=False,
+        )
+        last = (result.stdout or result.stderr).strip()
+        if result.returncode == 0 and last == "active":
+            return
+        if last in {"failed", "inactive"}:
+            break
+        time.sleep(0.2)
+    journal = subprocess.run(
+        ["journalctl", "-u", f"{unit}.service", "--no-pager", "-n", "60", "-o", "cat"],
+        capture_output=True, text=True, timeout=10, check=False,
+    )
+    raise NetworkPreflightError(
+        f"broker service did not become active ({last}): {(journal.stdout or journal.stderr)[-5000:]}"
+    )
+
 
 
 def _network_probe_script() -> str:
@@ -249,12 +323,14 @@ def run_network_preflight(timeout: int = NETWORK_TIMEOUT_SECONDS) -> dict:
     base = Path(tempfile.mkdtemp(prefix=f"bantay-net-{suffix}-", dir="/run"))
     work, home, scratch, other = (base / name for name in ("work", "home", "scratch", "other"))
     created_user = False
+    broker_user = f"bnp{os.getpid()}{suffix}"
+    created_broker_user = False
     namespace_created = False
     firewall_created = False
     fake_upstream = _FakeUpstream()
-    broker: ProviderEgressBroker | None = None
     blocked_listener: socket.socket | None = None
-    broker_events: list[dict] = []
+    broker_code_dir = base / "broker-code"
+    broker_unit = unit + "-broker"
     try:
         for directory in (work, home, scratch, other):
             directory.mkdir(mode=0o700)
@@ -265,9 +341,21 @@ def run_network_preflight(timeout: int = NETWORK_TIMEOUT_SECONDS) -> dict:
             raise NetworkPreflightError(f"could not create a dedicated network probe account: {add.stderr.strip()[:200]}")
         created_user = True
         account = pwd.getpwnam(user)
-        os.chown(base, account.pw_uid, account.pw_gid)
+        os.chmod(base, 0o711)  # agent and broker may traverse, neither may list or write the run root
         for directory in (work, home, scratch, other):
             os.chown(directory, account.pw_uid, account.pw_gid)
+
+        # Give the broker a root-owned read-only copy of its code, never the repository mount.
+        broker_code_dir.mkdir(mode=0o555)
+        shutil.copyfile(Path(__file__).with_name("agent_egress_proxy.py"),
+                        broker_code_dir / "agent_egress_proxy.py")
+        (broker_code_dir / "agent_egress_proxy.py").chmod(0o444)
+        broker_code_dir.chmod(0o555)
+        add_broker = _run(["useradd", "--system", "--no-create-home", "--shell", "/usr/sbin/nologin",
+                           "--user-group", broker_user], timeout=10, check=False)
+        if add_broker.returncode != 0:
+            raise NetworkPreflightError(f"could not create dedicated broker account: {add_broker.stderr.strip()[:200]}")
+        created_broker_user = True
 
         # Dedicated namespace, connected to the host only by one point-to-point veth.
         _run(["ip", "netns", "add", namespace])
@@ -301,16 +389,18 @@ def run_network_preflight(timeout: int = NETWORK_TIMEOUT_SECONDS) -> dict:
         _run(["nft", "add", "rule", "inet", table, "forward", "iifname", host_veth, "drop"])
 
         blocked_listener = _start_blocked_listener(HOST_ADDRESS, BLOCKED_HOST_PORT)
-        broker = ProviderEgressBroker(
-            HOST_ADDRESS,
-            BROKER_PORT,
-            f"{AGENT_ADDRESS}/32",
-            ["127.0.0.1"],
-            upstream_port=fake_upstream.port,
-            logger=broker_events.append,
-            _test_only_allow_non_global=True,
+        broker_command = _broker_service_command(
+            broker_user, broker_code_dir, HOST_ADDRESS, AGENT_ADDRESS, fake_upstream.port, broker_unit
         )
-        broker.start()
+        broker_result = subprocess.run(
+            broker_command, capture_output=True, text=True, timeout=15, check=False
+        )
+        if broker_result.returncode != 0:
+            raise NetworkPreflightError(
+                f"broker systemd service refused to start: {(broker_result.stderr or broker_result.stdout).strip()[:1200]}"
+            )
+        _wait_unit_active(broker_unit)
+
 
         command = _systemd_command(user, namespace_path, work, home, scratch, other,
                                    HOST_ADDRESS, _network_probe_script(), fake_upstream.port,
@@ -334,10 +424,24 @@ def run_network_preflight(timeout: int = NETWORK_TIMEOUT_SECONDS) -> dict:
             )
         if "BANTAY_PROVIDER_ONLY_NETWORK_PREFLIGHT_PASS" not in result.stdout:
             raise NetworkPreflightError("network namespace probe exited without its success marker")
+        subprocess.run(["systemctl", "stop", f"{broker_unit}.service"],
+                       capture_output=True, text=True, timeout=10, check=False)
+        broker_journal = subprocess.run(
+            ["journalctl", "-u", f"{broker_unit}.service", "--no-pager", "-n", "100", "-o", "cat"],
+            capture_output=True, text=True, timeout=10, check=False,
+        )
+        broker_events: list[dict] = []
+        for line in (broker_journal.stdout or "").splitlines():
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(event, dict) and "decision" in event:
+                broker_events.append(event)
         if not any(e.get("decision") == "allow" for e in broker_events):
-            raise NetworkPreflightError("broker did not record the approved fake-provider CONNECT")
+            raise NetworkPreflightError("separate broker service did not log the allowed fake-provider CONNECT")
         if not any(e.get("decision") == "deny" and e.get("reason") == "destination is not allow-listed" for e in broker_events):
-            raise NetworkPreflightError("broker did not record the disallowed-host refusal")
+            raise NetworkPreflightError("separate broker service did not log the disallowed-host refusal")
         if not fake_upstream.received or fake_upstream.received[0] != 22:
             raise NetworkPreflightError("fake provider did not receive the TLS ClientHello tunnel bytes")
         if blocked_listener is not None:
@@ -357,6 +461,7 @@ def run_network_preflight(timeout: int = NETWORK_TIMEOUT_SECONDS) -> dict:
             "allowed_destination": "CONNECT api.anthropic.com:443 via fake upstream",
             "direct_ip_egress": "denied; no default route and systemd IPAddressDeny=any",
             "host_access": "only the broker TCP port admitted by nftables",
+            "broker_service": "separate non-root systemd unit; egress allow-list limited to loopback fake upstream and agent veth",
             "forwarding": "denied from the agent veth",
             "real_provider_contacted": False,
             "real_agent_started": False,
@@ -366,8 +471,8 @@ def run_network_preflight(timeout: int = NETWORK_TIMEOUT_SECONDS) -> dict:
             subprocess.run(["systemctl", "stop", f"{unit}.service"], capture_output=True, text=True, timeout=10, check=False)
         except (OSError, subprocess.TimeoutExpired):
             pass
-        if broker is not None:
-            broker.close()
+        subprocess.run(["systemctl", "stop", f"{broker_unit}.service"],
+                       capture_output=True, text=True, timeout=10, check=False)
         if blocked_listener is not None:
             blocked_listener.close()
         fake_upstream.close()
@@ -376,6 +481,8 @@ def run_network_preflight(timeout: int = NETWORK_TIMEOUT_SECONDS) -> dict:
         if namespace_created:
             subprocess.run(["ip", "netns", "del", namespace], capture_output=True, text=True, timeout=10, check=False)
         subprocess.run(["ip", "link", "del", host_veth], capture_output=True, text=True, timeout=10, check=False)
+        if created_broker_user:
+            subprocess.run(["userdel", broker_user], capture_output=True, text=True, timeout=10, check=False)
         if created_user:
             subprocess.run(["userdel", user], capture_output=True, text=True, timeout=10, check=False)
         shutil.rmtree(base, ignore_errors=True)

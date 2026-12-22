@@ -234,7 +234,7 @@ class WifExchangeTests(unittest.TestCase):
         ))
 
     def test_only_authentication_job_has_oidc_permission(self):
-        workflow = (Path(__file__).parent / ".github" / "workflows" / "bantay-runtime-wif.yml").read_text()
+        workflow = (Path(__file__).resolve().parents[1] / ".github" / "workflows" / "bantay-runtime-wif.yml").read_text()
         self.assertEqual(workflow.count("id-token: write"), 1)
         self.assertIn("if: ${{ inputs.federation_check == true && github.ref == 'refs/heads/main' }}", workflow)
         self.assertIn("environment:\\n      name: bantay-runtime", workflow)

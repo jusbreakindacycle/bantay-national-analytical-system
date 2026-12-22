@@ -253,22 +253,21 @@ def run_preflight(timeout: int = DEFAULT_TIMEOUT_SECONDS) -> dict:
             check=False,
         )
         if result.returncode != 0:
-            details = [result.stderr or "", result.stdout or ""]
-            for diagnostic in (
-                ["systemctl", "show", f"{unit}.service", "-p", "Result", "-p", "ExecMainCode",
-                 "-p", "ExecMainStatus", "-p", "StatusText"],
-                ["journalctl", "-u", f"{unit}.service", "--no-pager", "-n", "60", "-o", "cat"],
+            details = {"systemd_run_stderr": result.stderr or "", "systemd_run_stdout": result.stdout or ""}
+            for name, diagnostic in (
+                ("unit", ["systemctl", "show", f"{unit}.service", "-p", "Result", "-p", "ExecMainCode",
+                          "-p", "ExecMainStatus", "-p", "StatusText", "-p", "ExecStart"]),
+                ("journal", ["journalctl", "-u", f"{unit}.service", "--no-pager", "-n", "100", "-o", "cat"]),
             ):
                 try:
                     captured = subprocess.run(diagnostic, capture_output=True, text=True, timeout=10, check=False)
-                    if captured.stdout.strip():
-                        details.append(captured.stdout.strip())
-                    if captured.stderr.strip():
-                        details.append(captured.stderr.strip())
+                    details[name] = captured.stdout[-6000:] + (captured.stderr[-1000:] if captured.stderr else "")
                 except (OSError, subprocess.TimeoutExpired) as exc:
-                    details.append(f"diagnostic unavailable: {exc}")
-            detail = " | ".join(part.replace("\\n", " ") for part in details if part.strip())[:1200]
-            raise PreflightError(f"systemd isolation probe failed closed (exit {result.returncode}): {detail}")
+                    details[name] = f"diagnostic unavailable: {exc}"
+            raise PreflightError(
+                f"systemd isolation probe failed (systemd-run exit {result.returncode}): "
+                + json.dumps(details, sort_keys=True)[:10000]
+            )
         if "BANTAY_RUNTIME_FILESYSTEM_PREFLIGHT_PASS" not in result.stdout:
             raise PreflightError("isolated probe exited without its success marker")
         expected_files = (

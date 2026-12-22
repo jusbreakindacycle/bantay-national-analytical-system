@@ -94,6 +94,17 @@ import socket
 import ssl
 import sys
 
+def client_hello(server_name):
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.check_hostname = False
+    incoming, outgoing = ssl.MemoryBIO(), ssl.MemoryBIO()
+    wrapped = context.wrap_bio(incoming, outgoing, server_side=False, server_hostname=server_name)
+    try:
+        wrapped.do_handshake()
+    except ssl.SSLWantReadError:
+        pass
+    return outgoing.read()
+
 host, proxy_port, blocked_port = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
 if __import__("os").getuid() == 0:
     raise SystemExit("network probe ran as root")

@@ -71,6 +71,12 @@ class ValidateTests(unittest.TestCase):
         self.assertTrue(any("completed" in e for e in es.validate_checkpoint(d)))
 
 
+    def test_summary_counts_blocker_records_not_tasks(self):
+        d = valid()
+        d["blocked"] = [{"id": "BLK-X", "blocker": "wait", "decision_ref": "D-X", "task_refs": []}]
+        self.assertIn("Blockers  : 1 blocker record(s)", es.summarize(d))
+
+
 class DriftTests(unittest.TestCase):
     def test_matching_heads_produce_no_drift(self):
         self.assertEqual(es.compare_with_live(valid(), {"main": SHA_A}), [])

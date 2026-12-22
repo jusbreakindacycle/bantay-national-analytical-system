@@ -89,7 +89,7 @@ def summarize(data: dict) -> str:
         f"Active    : {data.get('active_task')}",
         f"Next      : {data.get('next_eligible_task')}",
         f"Completed : {len(data.get('completed', []))} task(s)",
-        f"Blocked   : {len(data.get('blocked', []))} task(s)",
+        f"Blockers  : {len(data.get('blocked', []))} blocker record(s)",
     ]
     open_decisions = [d for d in data.get("owner_decisions", []) if d.get("status") == "open"]
     lines.append(f"Owner decisions open: {len(open_decisions)}")

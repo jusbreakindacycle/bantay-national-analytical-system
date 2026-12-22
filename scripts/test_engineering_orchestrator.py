@@ -167,6 +167,41 @@ class ValidationTests(unittest.TestCase):
         self.assertTrue(any("no 'tasks'" in e for e in orch.validate_full(data)))
 
 
+    def test_blocker_ids_are_separate_from_task_ids(self):
+        data = checkpoint([task("BLK-ACCESS")], blocked=[
+            {"id": "BLK-ACCESS", "blocker": "wait", "decision_ref": "D-X", "task_refs": ["BLK-ACCESS"]}
+        ])
+        errors = orch.validate_full(data)
+        self.assertTrue(any("collides with a task id" in e for e in errors))
+
+    def test_duplicate_blocker_ids_are_rejected(self):
+        blocker = {"id": "BLK-ACCESS", "blocker": "wait", "decision_ref": "D-X", "task_refs": ["T-01"]}
+        data = checkpoint([task("T-01", status="blocked", authority="blocked", blocker_ref="BLK-ACCESS")],
+                          blocked=[dict(blocker), dict(blocker)])
+        errors = orch.validate_full(data)
+        self.assertTrue(any("duplicate blocker id" in e for e in errors))
+
+    def test_blocker_task_and_decision_references_must_exist(self):
+        data = checkpoint([task("T-01")], blocked=[
+            {"id": "BLK-ACCESS", "blocker": "wait", "decision_ref": "D-MISSING",
+             "task_refs": ["T-MISSING"]}
+        ])
+        errors = orch.validate_full(data)
+        self.assertTrue(any("does not reference an owner decision" in e for e in errors))
+        self.assertTrue(any("unknown task" in e for e in errors))
+
+    def test_blocked_task_must_reference_a_real_blocker(self):
+        data = checkpoint([task("T-01", status="blocked", authority="blocked", blocker_ref="BLK-MISSING")])
+        errors = orch.validate_full(data)
+        self.assertTrue(any("blocker_ref" in e for e in errors))
+
+    def test_well_formed_blocker_records_validate(self):
+        data = checkpoint([task("T-01", status="blocked", authority="blocked", blocker_ref="BLK-ACCESS")],
+                          blocked=[{"id": "BLK-ACCESS", "blocker": "wait", "decision_ref": "D-X",
+                                    "task_refs": ["T-01"]}])
+        self.assertEqual(orch.validate_full(data), [])
+
+
 class ControlTests(unittest.TestCase):
     def test_pause_refuses_continue_and_resume_clears_it(self):
         repo = make_repo([task("A")])
@@ -300,7 +335,8 @@ class RunTests(unittest.TestCase):
             "p = pathlib.Path('engineering/checkpoint.json')\n"
             "d = json.loads(p.read_text())\n"
             "d['tasks'][0]['status'] = 'blocked'\n"
-            "d['tasks'][0]['blocker_ref'] = 'D-02'\n"
+            "d['tasks'][0]['blocker_ref'] = 'BLK-D-02'\n"
+            "d['blocked'].append({'id': 'BLK-D-02', 'blocker': 'owner edit', 'decision_ref': 'D-X', 'task_refs': ['A']})\n"
             "p.write_text(json.dumps(d, indent=2))\n")
         data = load(repo)
         data["tasks"][0]["verify"] = [f"{PY} mutate.py"]

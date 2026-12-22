@@ -85,6 +85,7 @@ TASK_STATUSES = {"done", "ready", "awaiting_agent", "failed", "blocked"}
 TASK_AUTHORITY = {"executable", "needs-authorization", "blocked"}
 TASK_COMPLETION = {"verify", "agent", "none"}
 TASK_ID_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")  # use fullmatch
+BLOCKER_ID_PATTERN = re.compile(r"BLK-[A-Z0-9]+(?:-[A-Z0-9]+)*")
 TRIVIAL_COMMANDS = {"echo", "printf", "true", ":", "exit", "return"}
 MAX_TASKS_PER_RUN = 10
 VERIFY_TIMEOUT_SECONDS = 900
@@ -265,12 +266,60 @@ def find_cycle(graph: dict[str, list[str]]) -> list[str] | None:
     return None
 
 
+def validate_blockers(data: dict) -> list[str]:
+    """Validate blocker identity and task/decision references independently of task identity."""
+    tasks = data.get("tasks", [])
+    if not isinstance(tasks, list):
+        return []
+    task_ids = {t.get("id") for t in tasks if isinstance(t, dict) and isinstance(t.get("id"), str)}
+    decisions = data.get("owner_decisions", [])
+    decision_ids = {d.get("id") for d in decisions if isinstance(d, dict) and isinstance(d.get("id"), str)}
+    blockers = data.get("blocked", [])
+    if not isinstance(blockers, list):
+        return []
+
+    errors: list[str] = []
+    blocker_ids: set[str] = set()
+    for item in blockers:
+        if not isinstance(item, dict):
+            continue
+        bid = item.get("id")
+        if not isinstance(bid, str) or not BLOCKER_ID_PATTERN.fullmatch(bid):
+            errors.append(f"blocker id {bid!r} must be a unique BLK-* identifier")
+            continue
+        if bid in blocker_ids:
+            errors.append(f"duplicate blocker id {bid}")
+        blocker_ids.add(bid)
+        if bid in task_ids:
+            errors.append(f"blocker id {bid} collides with a task id")
+        decision_ref = item.get("decision_ref")
+        if not isinstance(decision_ref, str) or decision_ref not in decision_ids:
+            errors.append(f"{bid}: decision_ref {decision_ref!r} does not reference an owner decision")
+        refs = item.get("task_refs")
+        if not isinstance(refs, list) or not all(isinstance(ref, str) for ref in refs):
+            errors.append(f"{bid}: task_refs must be a list of task ids")
+            continue
+        if len(refs) != len(set(refs)):
+            errors.append(f"{bid}: task_refs must be unique")
+        for ref in refs:
+            if ref not in task_ids:
+                errors.append(f"{bid}: task_refs contains unknown task {ref}")
+
+    for item in tasks:
+        if isinstance(item, dict) and item.get("status") == "blocked":
+            ref = item.get("blocker_ref")
+            if not isinstance(ref, str) or ref not in blocker_ids:
+                errors.append(f"{item.get('id')}: blocker_ref {ref!r} does not reference a blocker record")
+    return errors
+
+
 def validate_full(data: dict) -> list[str]:
     errors = list(status_mod.validate_checkpoint(data))
     if "tasks" not in data:
         errors.append("checkpoint has no 'tasks' list")
     else:
         errors.extend(validate_tasks(data["tasks"]))
+    errors.extend(validate_blockers(data))
     return errors
 
 

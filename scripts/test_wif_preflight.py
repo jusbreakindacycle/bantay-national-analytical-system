@@ -227,6 +227,21 @@ class WifExchangeTests(unittest.TestCase):
                 {"value": "eyJ" + "i" * 160}, access
             ]))
 
+    def test_http_redirects_are_not_followed(self):
+        self.assertIsNone(wif._NoRedirectHandler().redirect_request(
+            object(), None, 302, "Found", {"Location": "https://attacker.example/steal"}, 
+            "https://attacker.example/steal"
+        ))
+
+    def test_only_authentication_job_has_oidc_permission(self):
+        workflow = (Path(__file__).parent / ".github" / "workflows" / "bantay-runtime-wif.yml").read_text()
+        self.assertEqual(workflow.count("id-token: write"), 1)
+        self.assertIn("if: ${{ inputs.federation_check == true && github.ref == 'refs/heads/main' }}", workflow)
+        self.assertIn("environment:\\n      name: bantay-runtime", workflow)
+        self.assertIn("BANTAY_GITHUB_WORKFLOW_REF: ${{ github.workflow_ref }}", workflow)
+        self.assertIn("BANTAY_GITHUB_REF_PROTECTED: ${{ github.ref_protected }}", workflow)
+        self.assertIn("default: false", workflow)
+
     def test_missing_environment_ids_refuse_before_oidc_request(self):
         env = base_env()
         env.pop("ANTHROPIC_FEDERATION_RULE_ID")

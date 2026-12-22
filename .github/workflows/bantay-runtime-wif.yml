@@ -1,0 +1,67 @@
+name: BANTAY Runtime WIF Authentication Preflight
+
+on:
+  workflow_dispatch:
+    inputs:
+      federation_check:
+        description: "Run the authentication-only WIF exchange (requires protected bantay-runtime environment and configured Anthropic federation)"
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bantay-runtime-wif-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  fake-tests:
+    name: WIF preflight unit tests (no credentials)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check out workflow branch (SHA-256 repository)
+        run: |
+          set -euo pipefail
+          branch="${GITHUB_HEAD_REF:-${GITHUB_REF_NAME}}"
+          git init --object-format=sha256
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin "refs/heads/${branch}:refs/remotes/origin/${branch}"
+          git checkout --detach "refs/remotes/origin/${branch}"
+
+      - name: Run mocked WIF tests
+        run: python3 -m unittest scripts/test_wif_preflight.py -v
+
+  anthropic-wif-authentication-only:
+    name: Anthropic WIF authentication-only exchange (no model call)
+    if: ${{ inputs.federation_check == true && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment:
+      name: bantay-runtime
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+      ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+      ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+      ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+    steps:
+      - name: Check out canonical main (SHA-256 repository)
+        run: |
+          set -euo pipefail
+          test "${GITHUB_REF}" = "refs/heads/main"
+          git init --object-format=sha256
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin "refs/heads/main:refs/remotes/origin/main"
+          git checkout --detach "refs/remotes/origin/main"
+
+      - name: Exchange GitHub OIDC assertion for a short-lived Anthropic token
+        run: python3 scripts/wif_preflight.py
